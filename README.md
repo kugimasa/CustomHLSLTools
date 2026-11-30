@@ -19,6 +19,18 @@ An editor-only plugin for editing the HLSL used by Material **Custom nodes** in 
   Reads the function signature of the first file in `Include File Paths` and sets `Inputs`, `Output Type` and `Code` from it. Inputs that keep their name stay connected. Supported return types: `float` / `float2` / `float3` / `float4` / `FMaterialAttributes` (`out` / `inout` parameters are not supported).
 - **Auto-recompile on save**
   Watches `<Project>/Shaders` and the `Shaders` folders of enabled non-Engine plugins. When a `.ush` / `.usf` file is saved, loaded materials that include files from that folder are recompiled.
+- **Niagara Custom Hlsl nodes** (when the Niagara plugin is enabled)
+  The Details of a Niagara Custom Hlsl node get the same helpers, using `Virtual Include File Paths` (e.g. `/Project/MyFunc.ush`):
+  **Open Include Files in External Editor**, **Create** (a function built from the node's pins), the **Shader File** name (rename), the **Existing Shader File** drop down and **Set Up Node from Include File**. Saving a `.ush` requests a compile of the Niagara systems that include it. These helpers apply to nodes whose code is a function body, not to dynamic input expressions.
+  Because only the node's own code is translated by Niagara, a Niagara variable such as `Particles.Velocity` cannot be written inside the `.ush`. Instead, name a function argument after the variable, with the dots written as underscores, and the node setup binds it:
+  ```hlsl
+  // Particles_Velocity <-> Particles.Velocity, Engine_DeltaTime <-> Engine.DeltaTime
+  void Swirl(float3 Particles_Position, inout float3 Particles_Velocity, float Engine_DeltaTime, float Strength)
+  {
+      Particles_Velocity += cross(float3(0, 0, 1), Particles_Position) * Strength * Engine_DeltaTime;
+  }
+  ```
+  The node code then becomes `float3 Arg_Particles_Velocity = Particles.Velocity; Swirl(Particles.Position, Arg_Particles_Velocity, Engine.DeltaTime, Strength); Particles.Velocity = Arg_Particles_Velocity;`, and `Strength` becomes an input pin. Bindable namespaces: `Particles`, `Emitter`, `System`, `Engine`, `Module`, `User`, `Transient`, `Local` (`__` stands for an underscore in the variable's name). Other arguments become pins: `in` arguments are inputs, `out` arguments are outputs and a return value is the output `Result`. Supported types: `float`, `float2`, `float3`, `float4`, `int`, `bool`.
 - **Settings** (`Editor Preferences > Plugins > Custom HLSL Tools`)
   How to launch the external editor (Source Code Accessor / OS file association / custom command), auto-recompile ON/OFF, and the delay before recompiling.
   If you choose `Source Code Accessor`, the editor selected in `Editor Preferences > General > Source Code` is used. With VS Code, if the project's `.code-workspace` file does not exist, only the file is opened (with the custom command if one is set, otherwise with the OS file association), so that VS Code does not create an empty workspace document.

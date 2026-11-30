@@ -14,9 +14,6 @@ namespace CustomHLSLTools
 	 */
 	bool CreateShaderFile(UMaterialExpressionCustom& Expression, const FString& RelativeName, FText& OutError);
 
-	/** Converts "/Project/Sub/MyFunc.ush" to "Sub/MyFunc". Returns false for any other kind of path. */
-	bool GetProjectShaderRelativeName(const FString& VirtualPath, FString& OutName);
-
 	/**
 	 * Writes the file for VirtualPath again from the node's inputs and output type, e.g. after it was deleted in the file explorer.
 	 * Fails if the file exists. Returns false and fills OutError on failure.

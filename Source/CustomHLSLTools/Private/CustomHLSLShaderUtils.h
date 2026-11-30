@@ -17,10 +17,34 @@ namespace CustomHLSLTools
 	bool IsShaderFileMissing(const FString& VirtualPath);
 
 	/** Returns the relative names (e.g. "Sub/MyFunc") of every .ush file in <Project>/Shaders, sorted. */
-	TArray<FString> FindProjectShaderFiles();
+	CUSTOMHLSLTOOLS_API TArray<FString> FindProjectShaderFiles();
 
 	/** Opens the files using the method chosen in the plugin settings. Returns false if nothing could be opened. */
 	CUSTOMHLSLTOOLS_API bool OpenFilesInExternalEditor(const TArray<FString>& AbsoluteFilePaths);
+
+	/** Converts "/Project/Sub/MyFunc.ush" to "Sub/MyFunc". Returns false for any other kind of path. */
+	CUSTOMHLSLTOOLS_API bool GetProjectShaderRelativeName(const FString& VirtualPath, FString& OutName);
+
+	/** Validates a user supplied path such as "Sub/MyFunc" and returns it with forward slashes and without extension. */
+	CUSTOMHLSLTOOLS_API bool NormalizeShaderRelativeName(const FString& RelativeName, FString& OutName, FText& OutError);
+
+	/** Replaces every character that cannot be part of an HLSL identifier with an underscore. */
+	CUSTOMHLSLTOOLS_API FString ToHlslIdentifier(const FString& Name);
+
+	/** Replaces whole-word occurrences of an identifier. */
+	CUSTOMHLSLTOOLS_API FString ReplaceHlslIdentifier(const FString& Source, const FString& OldName, const FString& NewName);
+
+	/**
+	 * Writes <Project>/Shaders/<RelativeName>.ush with the given source, creating the folder and the /Project mapping if needed.
+	 * Existing files are never overwritten. Returns false and fills OutError on failure.
+	 */
+	CUSTOMHLSLTOOLS_API bool CreateProjectShaderFile(const FString& RelativeName, const FString& Source, FString& OutVirtualPath, FText& OutError);
+
+	/**
+	 * Renames a /Project shader file to <Project>/Shaders/<NewRelativeName>.ush and renames the function inside it that is named like the file.
+	 * OutNewVirtualPath equals VirtualPath if the name did not change. Existing files are never overwritten.
+	 */
+	CUSTOMHLSLTOOLS_API bool RenameProjectShaderFile(const FString& VirtualPath, const FString& NewRelativeName, FString& OutNewVirtualPath, FString& OutOldFunction, FString& OutNewFunction, FText& OutError);
 
 	/** Returns <Project>/Shaders as an absolute path. */
 	FString GetProjectShaderDirectory();

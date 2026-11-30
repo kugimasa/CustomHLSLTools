@@ -17,6 +17,7 @@ public class CustomHLSLToolsNiagara : ModuleRules
 				"CoreUObject",
 				"CustomHLSLTools",
 				"Engine",
+				"InputCore",
 				"Niagara",
 				"NiagaraEditor",
 				"PropertyEditor",

@@ -6,6 +6,7 @@
 #include "ISourceCodeAccessor.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "ShaderCompilerCore.h"
@@ -186,6 +187,178 @@ FOnShaderFilesChanged& OnShaderFilesChanged()
 {
 	static FOnShaderFilesChanged Delegate;
 	return Delegate;
+}
+
+bool GetProjectShaderRelativeName(const FString& VirtualPath, FString& OutName)
+{
+	const FString Prefix = TEXT("/Project/");
+	if (!VirtualPath.StartsWith(Prefix, ESearchCase::IgnoreCase) || !VirtualPath.EndsWith(TEXT(".ush"), ESearchCase::IgnoreCase))
+	{
+		return false;
+	}
+	OutName = VirtualPath.Mid(Prefix.Len(), VirtualPath.Len() - Prefix.Len() - 4);
+	return !OutName.IsEmpty();
+}
+
+bool NormalizeShaderRelativeName(const FString& RelativeName, FString& OutName, FText& OutError)
+{
+	FString Name = RelativeName.TrimStartAndEnd().Replace(TEXT("\\"), TEXT("/"));
+	if (Name.EndsWith(TEXT(".ush"), ESearchCase::IgnoreCase))
+	{
+		Name.LeftChopInline(4);
+	}
+
+	TArray<FString> Parts;
+	Name.ParseIntoArray(Parts, TEXT("/"), true);
+	if (Parts.IsEmpty())
+	{
+		OutError = LOCTEXT("EmptyName", "Enter a file name such as MyFunc or Sub/MyFunc.");
+		return false;
+	}
+	for (const FString& Part : Parts)
+	{
+		if (Part == TEXT("..") || Part == TEXT(".") || Part.Contains(TEXT(":")))
+		{
+			OutError = LOCTEXT("InvalidName", "The file name must be a relative path inside <Project>/Shaders.");
+			return false;
+		}
+	}
+
+	OutName = FString::Join(Parts, TEXT("/"));
+	return true;
+}
+
+FString ToHlslIdentifier(const FString& Name)
+{
+	FString Result;
+	for (const TCHAR Char : Name)
+	{
+		Result.AppendChar((FChar::IsAlnum(Char) || Char == TEXT('_')) ? Char : TEXT('_'));
+	}
+	if (Result.IsEmpty() || FChar::IsDigit(Result[0]))
+	{
+		Result.InsertAt(0, TEXT('_'));
+	}
+	return Result;
+}
+
+FString ReplaceHlslIdentifier(const FString& Source, const FString& OldName, const FString& NewName)
+{
+	if (OldName.IsEmpty() || OldName == NewName)
+	{
+		return Source;
+	}
+
+	FString Result;
+	int32 Index = 0;
+	while (Index < Source.Len())
+	{
+		const int32 Found = Source.Find(OldName, ESearchCase::CaseSensitive, ESearchDir::FromStart, Index);
+		if (Found == INDEX_NONE)
+		{
+			break;
+		}
+
+		const int32 End = Found + OldName.Len();
+		const bool bStartsWord = Found == 0 || !(FChar::IsAlnum(Source[Found - 1]) || Source[Found - 1] == TEXT('_'));
+		const bool bEndsWord = End >= Source.Len() || !(FChar::IsAlnum(Source[End]) || Source[End] == TEXT('_'));
+
+		Result.AppendChars(*Source + Index, Found - Index);
+		Result.Append(bStartsWord && bEndsWord ? NewName : OldName);
+		Index = End;
+	}
+	Result.AppendChars(*Source + Index, Source.Len() - Index);
+	return Result;
+}
+
+bool CreateProjectShaderFile(const FString& RelativeName, const FString& Source, FString& OutVirtualPath, FText& OutError)
+{
+	FString Name;
+	if (!NormalizeShaderRelativeName(RelativeName, Name, OutError))
+	{
+		return false;
+	}
+
+	const FString FilePath = FPaths::Combine(GetProjectShaderDirectory(), Name + TEXT(".ush"));
+	if (FPaths::FileExists(FilePath))
+	{
+		OutError = FText::Format(LOCTEXT("AlreadyExists", "File already exists: {0}"), FText::FromString(FilePath));
+		return false;
+	}
+	if (!EnsureProjectShaderDirectory(OutError))
+	{
+		return false;
+	}
+
+	if (!FFileHelper::SaveStringToFile(Source, *FilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		OutError = FText::Format(LOCTEXT("WriteFailed", "Failed to write file: {0}"), FText::FromString(FilePath));
+		return false;
+	}
+	FlushShaderFileCache();
+
+	OutVirtualPath = FString::Printf(TEXT("/Project/%s.ush"), *Name);
+	return true;
+}
+
+bool RenameProjectShaderFile(const FString& VirtualPath, const FString& NewRelativeName, FString& OutNewVirtualPath, FString& OutOldFunction, FString& OutNewFunction, FText& OutError)
+{
+	FString OldName;
+	if (!GetProjectShaderRelativeName(VirtualPath, OldName))
+	{
+		OutError = LOCTEXT("RenameProjectOnly", "Only files in <Project>/Shaders (/Project/...) can be renamed here.");
+		return false;
+	}
+
+	FString NewName;
+	if (!NormalizeShaderRelativeName(NewRelativeName, NewName, OutError))
+	{
+		return false;
+	}
+
+	OutNewVirtualPath = VirtualPath;
+	OutOldFunction = ToHlslIdentifier(FPaths::GetBaseFilename(OldName));
+	OutNewFunction = OutOldFunction;
+	if (NewName == OldName)
+	{
+		return true;
+	}
+
+	const FString OldFile = ResolveVirtualShaderPath(VirtualPath, OutError);
+	if (OldFile.IsEmpty())
+	{
+		return false;
+	}
+
+	const FString NewFile = FPaths::Combine(GetProjectShaderDirectory(), NewName + TEXT(".ush"));
+	if (FPaths::FileExists(NewFile) && !OldFile.Equals(NewFile, ESearchCase::IgnoreCase))
+	{
+		OutError = FText::Format(LOCTEXT("RenameTargetExists", "File already exists: {0}"), FText::FromString(NewFile));
+		return false;
+	}
+	if (!EnsureProjectShaderDirectory(OutError))
+	{
+		return false;
+	}
+
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(NewFile), true);
+	if (!IFileManager::Get().Move(*NewFile, *OldFile, false))
+	{
+		OutError = FText::Format(LOCTEXT("RenameFailed", "Failed to rename the file to: {0}"), FText::FromString(NewFile));
+		return false;
+	}
+
+	// Keep the function name in sync with the file name, which is what the node setup looks for.
+	OutNewFunction = ToHlslIdentifier(FPaths::GetBaseFilename(NewName));
+	FString Source;
+	if (OutOldFunction != OutNewFunction && FFileHelper::LoadFileToString(Source, *NewFile))
+	{
+		FFileHelper::SaveStringToFile(ReplaceHlslIdentifier(Source, OutOldFunction, OutNewFunction), *NewFile, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	}
+	FlushShaderFileCache();
+
+	OutNewVirtualPath = FString::Printf(TEXT("/Project/%s.ush"), *NewName);
+	return true;
 }
 
 void ShowNotification(const FText& Message, bool bSuccess)
