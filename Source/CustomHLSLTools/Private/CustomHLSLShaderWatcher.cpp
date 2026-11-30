@@ -129,7 +129,9 @@ bool FCustomHLSLShaderWatcher::Tick(float DeltaTime)
 	}
 	if (Settings->bAutoRecompileOnSave)
 	{
+		// Flushes the shader file cache first, so the other listeners see the new file contents.
 		RecompileAffectedMaterials();
+		CustomHLSLTools::OnShaderFilesChanged().Broadcast(ChangedRoots.Array());
 	}
 	ChangedRoots.Reset();
 	return true;

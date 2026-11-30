@@ -21,7 +21,7 @@ An editor-only plugin for editing the HLSL used by Material **Custom nodes** in 
   Watches `<Project>/Shaders` and the `Shaders` folders of enabled non-Engine plugins. When a `.ush` / `.usf` file is saved, loaded materials that include files from that folder are recompiled.
 - **Settings** (`Editor Preferences > Plugins > Custom HLSL Tools`)
   How to launch the external editor (Source Code Accessor / OS file association / custom command), auto-recompile ON/OFF, and the delay before recompiling.
-  If you choose `Source Code Accessor`, the editor selected in `Editor Preferences > General > Source Code` is used.
+  If you choose `Source Code Accessor`, the editor selected in `Editor Preferences > General > Source Code` is used. With VS Code, if the project's `.code-workspace` file does not exist, only the file is opened (with the custom command if one is set, otherwise with the OS file association), so that VS Code does not create an empty workspace document.
 
 ## Usage
 

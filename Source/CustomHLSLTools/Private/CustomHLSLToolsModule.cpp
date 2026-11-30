@@ -3,6 +3,7 @@
 #include "CustomHLSLShaderWatcher.h"
 #include "CustomHLSLToolsLog.h"
 #include "CustomHLSLToolsStyle.h"
+#include "Interfaces/IPluginManager.h"
 #include "Modules/ModuleManager.h"
 #include "PropertyEditorModule.h"
 
@@ -24,6 +25,12 @@ public:
 
 		// UCustomHLSLToolsSettings is a UDeveloperSettings and is registered automatically in Editor Preferences > Plugins.
 		Watcher.Start();
+
+		// The Niagara support lives in its own module, so that Niagara stays an optional dependency.
+		if (IPluginManager::Get().FindEnabledPlugin(TEXT("Niagara")).IsValid())
+		{
+			FModuleManager::Get().LoadModule(TEXT("CustomHLSLToolsNiagara"));
+		}
 
 		// Start watching <Project>/Shaders when the plugin creates it at runtime.
 		ShaderDirectoryCreatedHandle = CustomHLSLTools::OnShaderDirectoryCreated().AddLambda([this]()

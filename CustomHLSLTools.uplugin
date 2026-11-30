@@ -15,6 +15,18 @@
 			"Name": "CustomHLSLTools",
 			"Type": "Editor",
 			"LoadingPhase": "PostEngineInit"
+		},
+		{
+			"Name": "CustomHLSLToolsNiagara",
+			"Type": "Editor",
+			"LoadingPhase": "None"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "Niagara",
+			"Enabled": true,
+			"Optional": true
 		}
 	]
 }

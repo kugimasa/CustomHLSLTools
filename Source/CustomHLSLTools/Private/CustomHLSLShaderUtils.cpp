@@ -79,12 +79,26 @@ bool OpenFilesInExternalEditor(const TArray<FString>& AbsoluteFilePaths)
 	const UCustomHLSLToolsSettings* Settings = GetDefault<UCustomHLSLToolsSettings>();
 	bool bAnyOpened = false;
 
-	switch (Settings->OpenMode)
+	ECustomHLSLOpenMode OpenMode = Settings->OpenMode;
+	ISourceCodeAccessModule* AccessModule = nullptr;
+	if (OpenMode == ECustomHLSLOpenMode::SourceCodeAccessor)
+	{
+		AccessModule = &FModuleManager::LoadModuleChecked<ISourceCodeAccessModule>("SourceCodeAccess");
+
+		// The VS Code accessor launches "code <Project>.code-workspace -g <file>". If the workspace file was never generated,
+		// VS Code opens it as a new empty document next to the file, so open just the file instead.
+		if (AccessModule->GetAccessor().GetFName() == TEXT("VisualStudioCode") && !AccessModule->GetAccessor().DoesSolutionExist())
+		{
+			OpenMode = Settings->CustomEditorPath.FilePath.IsEmpty() ? ECustomHLSLOpenMode::SystemDefault : ECustomHLSLOpenMode::CustomCommand;
+			UE_LOGF(LogCustomHLSLTools, Log, "The VS Code workspace file does not exist, so the file is opened without it.");
+		}
+	}
+
+	switch (OpenMode)
 	{
 	case ECustomHLSLOpenMode::SourceCodeAccessor:
 	{
-		ISourceCodeAccessModule& Module = FModuleManager::LoadModuleChecked<ISourceCodeAccessModule>("SourceCodeAccess");
-		ISourceCodeAccessor& Accessor = Module.GetAccessor();
+		ISourceCodeAccessor& Accessor = AccessModule->GetAccessor();
 		for (const FString& File : AbsoluteFilePaths)
 		{
 			bAnyOpened |= Accessor.OpenFileAtLine(File, 1);
@@ -165,6 +179,12 @@ bool EnsureProjectShaderDirectory(FText& OutError)
 FSimpleMulticastDelegate& OnShaderDirectoryCreated()
 {
 	static FSimpleMulticastDelegate Delegate;
+	return Delegate;
+}
+
+FOnShaderFilesChanged& OnShaderFilesChanged()
+{
+	static FOnShaderFilesChanged Delegate;
 	return Delegate;
 }
 
