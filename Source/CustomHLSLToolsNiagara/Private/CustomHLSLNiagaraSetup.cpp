@@ -1,6 +1,7 @@
 #include "CustomHLSLNiagaraSetup.h"
 
 #include "CustomHLSLNiagaraNode.h"
+#include "CustomHLSLNiagaraNodeBody.h"
 #include "CustomHLSLNiagaraPins.h"
 #include "CustomHLSLShaderParser.h"
 #include "CustomHLSLShaderUtils.h"
@@ -9,76 +10,19 @@
 #include "Misc/Paths.h"
 #include "NiagaraNodeCustomHlsl.h"
 #include "NiagaraNodeFunctionCall.h"
-#include "NiagaraTypes.h"
 
 #define LOCTEXT_NAMESPACE "CustomHLSLToolsNiagara"
 
 namespace
 {
-	struct FArgument
-	{
-		FString Name;
-		FString Type;
-		bool bOut = false;
-	};
+	using CustomHLSLNiagara::FPinArgument;
+	using CustomHLSLNiagara::FPinSpec;
 
-	bool TryGetHlslType(const FNiagaraTypeDefinition& Type, FString& OutType)
-	{
-		if (Type == FNiagaraTypeDefinition::GetFloatDef()) { OutType = TEXT("float"); return true; }
-		if (Type == FNiagaraTypeDefinition::GetVec2Def()) { OutType = TEXT("float2"); return true; }
-		if (Type == FNiagaraTypeDefinition::GetVec3Def()) { OutType = TEXT("float3"); return true; }
-		if (Type == FNiagaraTypeDefinition::GetVec4Def() || Type == FNiagaraTypeDefinition::GetColorDef() || Type == FNiagaraTypeDefinition::GetQuatDef()) { OutType = TEXT("float4"); return true; }
-		if (Type == FNiagaraTypeDefinition::GetIntDef()) { OutType = TEXT("int"); return true; }
-		if (Type == FNiagaraTypeDefinition::GetBoolDef()) { OutType = TEXT("bool"); return true; }
-		return false;
-	}
-
-	/** Collects the inputs, then the outputs, of the node's signature as function arguments. */
-	bool CollectArguments(const UNiagaraNodeFunctionCall& Node, TArray<FArgument>& OutArguments, FText& OutError)
-	{
-		const auto Add = [&](const FNiagaraVariableBase& Variable, bool bOut)
-		{
-			if (Variable.GetType() == FNiagaraTypeDefinition::GetParameterMapDef())
-			{
-				return true;
-			}
-
-			FArgument Argument;
-			Argument.Name = Variable.GetName().ToString();
-			Argument.bOut = bOut;
-			if (!TryGetHlslType(Variable.GetType(), Argument.Type))
-			{
-				OutError = FText::Format(
-					LOCTEXT("UnsupportedPinType", "The pin '{0}' has the type '{1}', which cannot be an argument of the generated function (supported: float, vectors, color, quat, int, bool)."),
-					FText::FromString(Argument.Name), Variable.GetType().GetNameText());
-				return false;
-			}
-			OutArguments.Add(Argument);
-			return true;
-		};
-
-		for (const FNiagaraVariable& Input : Node.Signature.Inputs)
-		{
-			if (!Add(Input, false))
-			{
-				return false;
-			}
-		}
-		for (const FNiagaraVariableBase& Output : Node.Signature.Outputs)
-		{
-			if (!Add(Output, true))
-			{
-				return false;
-			}
-		}
-		return true;
-	}
-
-	FString BuildShaderSource(const FString& FunctionName, const TArray<FArgument>& Arguments)
+	FString BuildShaderSource(const FString& FunctionName, const TArray<FPinArgument>& Arguments)
 	{
 		TArray<FString> Parameters;
 		FString Body;
-		for (const FArgument& Argument : Arguments)
+		for (const FPinArgument& Argument : Arguments)
 		{
 			Parameters.Add(FString::Printf(TEXT("%s%s %s"), Argument.bOut ? TEXT("out ") : TEXT(""), *Argument.Type, *Argument.Name));
 			if (Argument.bOut)
@@ -90,10 +34,10 @@ namespace
 		return FString::Printf(TEXT("#pragma once\n\nvoid %s(%s)\n{\n%s}\n"), *FunctionName, *FString::Join(Parameters, TEXT(", ")), *Body);
 	}
 
-	FString BuildCall(const FString& FunctionName, const TArray<FArgument>& Arguments)
+	FString BuildCall(const FString& FunctionName, const TArray<FPinArgument>& Arguments)
 	{
 		TArray<FString> Names;
-		for (const FArgument& Argument : Arguments)
+		for (const FPinArgument& Argument : Arguments)
 		{
 			Names.Add(Argument.Name);
 		}
@@ -133,24 +77,6 @@ namespace
 		OutVariable = Namespace + TEXT(".") + Name;
 		return true;
 	}
-
-	bool TryGetNiagaraType(const FString& HlslType, FNiagaraTypeDefinition& OutType)
-	{
-		if (HlslType == TEXT("float") || HlslType == TEXT("half")) { OutType = FNiagaraTypeDefinition::GetFloatDef(); return true; }
-		if (HlslType == TEXT("float2") || HlslType == TEXT("half2")) { OutType = FNiagaraTypeDefinition::GetVec2Def(); return true; }
-		if (HlslType == TEXT("float3") || HlslType == TEXT("half3")) { OutType = FNiagaraTypeDefinition::GetVec3Def(); return true; }
-		if (HlslType == TEXT("float4") || HlslType == TEXT("half4")) { OutType = FNiagaraTypeDefinition::GetVec4Def(); return true; }
-		if (HlslType == TEXT("int")) { OutType = FNiagaraTypeDefinition::GetIntDef(); return true; }
-		if (HlslType == TEXT("bool")) { OutType = FNiagaraTypeDefinition::GetBoolDef(); return true; }
-		return false;
-	}
-
-	struct FPinSpec
-	{
-		FName Name;
-		FNiagaraTypeDefinition Type;
-		EEdGraphPinDirection Direction = EGPD_Input;
-	};
 
 	/** What the node has to look like to call a function: its pins, whether it needs the Parameter Map, and its code. */
 	struct FSetupPlan
@@ -200,7 +126,7 @@ namespace
 				OutError = FText::Format(LOCTEXT("InOutPin", "'{0}' is an inout argument, which a pin cannot represent. Name it after a Niagara variable such as Particles_Velocity, or split it into in and out arguments."), FText::FromString(Parameter.Name));
 				return false;
 			}
-			if (!TryGetNiagaraType(Parameter.Type, Pin.Type))
+			if (!CustomHLSLNiagara::TryGetNiagaraType(Parameter.Type, Pin.Type))
 			{
 				OutError = FText::Format(LOCTEXT("UnsupportedArgumentType", "The argument '{0}' has the type '{1}' (supported: float, float2, float3, float4, int, bool)."), FText::FromString(Parameter.Name), FText::FromString(Parameter.Type));
 				return false;
@@ -214,7 +140,7 @@ namespace
 		if (Function.ReturnType != TEXT("void"))
 		{
 			FPinSpec Result;
-			if (!TryGetNiagaraType(Function.ReturnType, Result.Type))
+			if (!CustomHLSLNiagara::TryGetNiagaraType(Function.ReturnType, Result.Type))
 			{
 				OutError = FText::Format(LOCTEXT("UnsupportedReturnType", "The return type '{0}' is not supported (supported: void, float, float2, float3, float4, int, bool)."), FText::FromString(Function.ReturnType));
 				return false;
@@ -236,57 +162,6 @@ namespace
 		Lines.Append(WriteBacks);
 		OutPlan.Code = FString::Join(Lines, TEXT("\n"));
 		return true;
-	}
-
-	/** Makes the pins match the plan. Pins that already fit are kept, so that their links stay. Parameter Map pins are kept as they are. */
-	void ApplyPins(UNiagaraNodeFunctionCall& Node, const FSetupPlan& Plan)
-	{
-		const UEdGraphSchema_Niagara* Schema = GetDefault<UEdGraphSchema_Niagara>();
-		const FNiagaraTypeDefinition MapType = FNiagaraTypeDefinition::GetParameterMapDef();
-
-		TArray<UEdGraphPin*> ToRemove;
-		for (UEdGraphPin* Pin : Node.Pins)
-		{
-			if (CustomHLSLNiagara::IsAddPin(Pin))
-			{
-				continue;
-			}
-
-			const FNiagaraTypeDefinition Type = Schema->PinToTypeDefinition(Pin);
-			const bool bKeep = Type == MapType || Plan.Pins.ContainsByPredicate([&](const FPinSpec& Spec)
-			{
-				return Spec.Name == Pin->PinName && Spec.Direction == Pin->Direction && Spec.Type == Type;
-			});
-			if (!bKeep)
-			{
-				ToRemove.Add(Pin);
-			}
-		}
-		for (UEdGraphPin* Pin : ToRemove)
-		{
-			CustomHLSLNiagara::RemoveTypedPin(&Node, Pin);
-		}
-
-		if (Plan.bNeedsMap)
-		{
-			if (!CustomHLSLNiagara::FindTypedPin(&Node, EGPD_Input, MapType, NAME_None))
-			{
-				CustomHLSLNiagara::AddTypedPin(&Node, EGPD_Input, MapType, TEXT("Map"));
-			}
-			if (!CustomHLSLNiagara::FindTypedPin(&Node, EGPD_Output, MapType, NAME_None))
-			{
-				CustomHLSLNiagara::AddTypedPin(&Node, EGPD_Output, MapType, TEXT("MapOut"));
-			}
-		}
-		for (const FPinSpec& Spec : Plan.Pins)
-		{
-			if (!CustomHLSLNiagara::FindTypedPin(&Node, Spec.Direction, Spec.Type, Spec.Name))
-			{
-				CustomHLSLNiagara::AddTypedPin(&Node, Spec.Direction, Spec.Type, Spec.Name);
-			}
-		}
-
-		CustomHLSLNiagara::RebuildSignatureFromPins(&Node);
 	}
 
 }
@@ -316,8 +191,8 @@ bool CreateShaderFile(UObject* Node, const FString& RelativeName, FText& OutErro
 	}
 
 	const FString FunctionName = CustomHLSLTools::ToHlslIdentifier(FPaths::GetBaseFilename(Name));
-	TArray<FArgument> Arguments;
-	if (!CollectArguments(*CustomHlsl, Arguments, OutError))
+	TArray<FPinArgument> Arguments;
+	if (!CollectPinArguments(*CustomHlsl, false, Arguments, OutError))
 	{
 		return false;
 	}
@@ -347,6 +222,12 @@ bool RenameShaderFile(UObject* Node, const FString& VirtualPath, const FString& 
 	if (NewVirtualPath == VirtualPath)
 	{
 		return true;
+	}
+
+	// The code of a node synced from a node body file is a copy of the file, so it is copied again from the renamed file.
+	if (GetSyncedSourcePath(Node) == VirtualPath)
+	{
+		return SyncNodeBody(Node, NewVirtualPath, OutError);
 	}
 
 	TArray<FString> Paths = GetVirtualIncludePaths(Node);
@@ -389,6 +270,22 @@ bool SetUpFromShaderFile(UObject* Node, const FString& VirtualPath, const FStrin
 		return false;
 	}
 
+	if (IsNodeBodySource(Source))
+	{
+		if (!SyncNodeBody(Node, VirtualPath, OutError))
+		{
+			return false;
+		}
+
+		// The file was a function that the node included before.
+		TArray<FString> Includes = GetVirtualIncludePaths(Node);
+		if (!ReplacedVirtualPath.IsEmpty() && Includes.Remove(ReplacedVirtualPath) > 0)
+		{
+			SetVirtualIncludePaths(Node, Includes);
+		}
+		return true;
+	}
+
 	CustomHLSLTools::FParsedShaderFunction Function;
 	FSetupPlan Plan;
 	if (!CustomHLSLTools::ParseShaderFunction(Source, FPaths::GetBaseFilename(File), Function, OutError) || !BuildSetupPlan(Function, Plan, OutError))
@@ -396,7 +293,7 @@ bool SetUpFromShaderFile(UObject* Node, const FString& VirtualPath, const FStrin
 		return false;
 	}
 
-	ApplyPins(*FunctionNode, Plan);
+	ApplyPins(*FunctionNode, Plan.Pins, Plan.bNeedsMap, [](const UEdGraphPin&) { return true; });
 
 	TArray<FString> Paths = GetVirtualIncludePaths(Node);
 	const int32 Index = ReplacedVirtualPath.IsEmpty() ? INDEX_NONE : Paths.Find(ReplacedVirtualPath);

@@ -1,6 +1,7 @@
 #include "CustomHLSLNiagaraCustomization.h"
 
 #include "CustomHLSLNiagaraNode.h"
+#include "CustomHLSLNiagaraNodeBody.h"
 #include "CustomHLSLNiagaraSetup.h"
 #include "CustomHLSLShaderUtils.h"
 #include "CustomHLSLToolsStyle.h"
@@ -28,7 +29,14 @@ namespace
 
 		for (const TWeakObjectPtr<UObject>& Node : Nodes)
 		{
-			for (const FString& VirtualPath : CustomHLSLNiagara::GetVirtualIncludePaths(Node.Get()))
+			TArray<FString> VirtualPaths = CustomHLSLNiagara::GetVirtualIncludePaths(Node.Get());
+			const FString SyncedPath = CustomHLSLNiagara::GetSyncedSourcePath(Node.Get());
+			if (!SyncedPath.IsEmpty())
+			{
+				VirtualPaths.AddUnique(SyncedPath);
+			}
+
+			for (const FString& VirtualPath : VirtualPaths)
 			{
 				bHasAnyInclude = true;
 
@@ -48,7 +56,7 @@ namespace
 		if (!bHasAnyInclude)
 		{
 			CustomHLSLTools::ShowNotification(
-				LOCTEXT("NoIncludes", "Add a path such as /Project/MyFunc.ush to 'Virtual Include File Paths' first."), false);
+				LOCTEXT("NoIncludes", "Create a shader file first, or add a path such as /Project/MyFunc.ush to 'Virtual Include File Paths'."), false);
 			return FReply::Handled();
 		}
 
@@ -73,7 +81,7 @@ namespace
 		}
 	}
 
-	FReply CreateShaderFile(const TWeakObjectPtr<UObject>& Node, const FString& RelativeName, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
+	FReply CreateShaderFile(const TWeakObjectPtr<UObject>& Node, const FString& RelativeName, bool bNodeBody, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
 	{
 		if (!Node.IsValid())
 		{
@@ -82,7 +90,7 @@ namespace
 
 		FText Error;
 		FScopedTransaction Transaction(LOCTEXT("CreateShaderTransaction", "Create Shader File and Set Up Custom Hlsl Node"));
-		if (CustomHLSLNiagara::CreateShaderFile(Node.Get(), RelativeName, Error))
+		if (bNodeBody ? CustomHLSLNiagara::CreateNodeBodyFile(Node.Get(), RelativeName, Error) : CustomHLSLNiagara::CreateShaderFile(Node.Get(), RelativeName, Error))
 		{
 			CustomHLSLTools::ShowNotification(LOCTEXT("ShaderCreated", "Created the shader file and set up the Custom Hlsl node."), true);
 			Refresh(PropertyUtilities);
@@ -252,9 +260,10 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 	const TWeakObjectPtr<UObject> Node = Nodes.Num() == 1 ? Nodes[0] : TWeakObjectPtr<UObject>();
 	if (Node.IsValid() && CustomHLSLNiagara::SupportsShaderFiles(Node.Get()))
 	{
-		// The first include is the shader file this node was set up with.
+		// The shader file of the node is the one its code was synced from, otherwise the first include.
 		const TArray<FString> IncludePaths = CustomHLSLNiagara::GetVirtualIncludePaths(Node.Get());
-		const FString VirtualPath = IncludePaths.IsEmpty() ? FString() : IncludePaths[0];
+		const FString SyncedPath = CustomHLSLNiagara::GetSyncedSourcePath(Node.Get());
+		const FString VirtualPath = !SyncedPath.IsEmpty() ? SyncedPath : (IncludePaths.IsEmpty() ? FString() : IncludePaths[0]);
 
 		if (VirtualPath.IsEmpty())
 		{
@@ -267,7 +276,7 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 				SNew(STextBlock)
 				.Font(IDetailLayoutBuilder::GetDetailFont())
 				.Text(LOCTEXT("CreateShaderLabel", "New Shader File"))
-				.ToolTipText(LOCTEXT("CreateShaderLabelTooltip", "Creates <Project>/Shaders/<Name>.ush with a function built from this node's pins, then sets up Virtual Include File Paths and the code to call it. Sub folders such as Sub/MyFunc are allowed."))
+				.ToolTipText(LOCTEXT("CreateShaderLabelTooltip", "Creates <Project>/Shaders/<Name>.ush from this node's pins. Create writes the body of the node, which is copied into the node whenever the file is saved. Function writes a plain HLSL function that the node includes and calls. Sub folders such as Sub/MyFunc are allowed."))
 			]
 			.ValueContent()
 			.MinDesiredWidth(250.0f)
@@ -291,10 +300,22 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 				[
 					SNew(SButton)
 					.Text(LOCTEXT("CreateShaderButton", "Create"))
-					.ToolTipText(LOCTEXT("CreateShaderButtonTooltip", "Creates the shader file and sets up this node. Existing files are never overwritten."))
+					.ToolTipText(LOCTEXT("CreateShaderButtonTooltip", "Creates a shader file with an empty body, with the node's pins as arguments, and copies the body into this node whenever the file is saved. Niagara variables and data interface pins can be used in the body as they are. Existing files are never overwritten."))
 					.OnClicked_Lambda([Node, NewShaderName, PropertyUtilities]()
 					{
-						return CreateShaderFile(Node, *NewShaderName, PropertyUtilities);
+						return CreateShaderFile(Node, *NewShaderName, true, PropertyUtilities);
+					})
+				]
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("CreateFunctionButton", "Function"))
+					.ToolTipText(LOCTEXT("CreateFunctionButtonTooltip", "Creates a shader file with a plain HLSL function built from this node's pins, and sets up this node to include and call it. Niagara variables cannot be used inside the function; name arguments after them (Particles_Velocity) to bind them. Existing files are never overwritten."))
+					.OnClicked_Lambda([Node, NewShaderName, PropertyUtilities]()
+					{
+						return CreateShaderFile(Node, *NewShaderName, false, PropertyUtilities);
 					})
 				]
 			];
@@ -337,8 +358,8 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 		[
 			SNew(SButton)
 			.HAlign(HAlign_Center)
-			.Text(LOCTEXT("SetupFromFile", "Set Up Node from Include File"))
-			.ToolTipText(LOCTEXT("SetupFromFileTooltip", "Reads the function signature from the first file in 'Virtual Include File Paths' and sets the pins and the code. Arguments named after a Niagara variable (Particles_Velocity, Engine_DeltaTime, ...) are bound to it; the others become pins."))
+			.Text(LOCTEXT("SetupFromFile", "Set Up Node from Shader File"))
+			.ToolTipText(LOCTEXT("SetupFromFileTooltip", "Reads the shader file of this node again. A node body file is copied into the node, and its arguments become pins. For a function file, the pins and the code come from the signature: arguments named after a Niagara variable (Particles_Velocity, Engine_DeltaTime, ...) are bound to it, the others become pins."))
 			.OnClicked_Lambda([Node, VirtualPath, PropertyUtilities]()
 			{
 				return SetUpFromIncludeFile(Node, VirtualPath, PropertyUtilities);

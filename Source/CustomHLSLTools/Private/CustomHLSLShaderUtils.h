@@ -60,10 +60,10 @@ namespace CustomHLSLTools
 
 	/**
 	 * Broadcast after the watcher flushed the shader file cache for saved .ush/.usf files and recompiled materials.
-	 * The argument is the absolute path of each watched Shaders folder that had changes. Other modules, such as the Niagara
-	 * one, subscribe to recompile their own assets.
+	 * The arguments are the absolute path of each watched Shaders folder that had changes, and of each .ush/.usf file that was
+	 * added or modified. Other modules, such as the Niagara one, subscribe to update and recompile their own assets.
 	 */
-	DECLARE_MULTICAST_DELEGATE_OneParam(FOnShaderFilesChanged, const TArray<FString>& /*ChangedRoots*/);
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnShaderFilesChanged, const TArray<FString>& /*ChangedRoots*/, const TArray<FString>& /*ChangedFiles*/);
 	CUSTOMHLSLTOOLS_API FOnShaderFilesChanged& OnShaderFilesChanged();
 
 	/** Shows a Slate toast notification. */

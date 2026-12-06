@@ -32,6 +32,7 @@ private:
 
 	TArray<FWatchedRoot> WatchedRoots;
 	TSet<FString> ChangedRoots;
+	TSet<FString> ChangedFiles;
 	bool bFileRemoved = false;
 	double LastChangeTime = 0.0;
 	FTSTicker::FDelegateHandle TickHandle;

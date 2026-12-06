@@ -20,17 +20,24 @@ Custom ノードの Details に追加されます。`Include File Paths` に登�
 - **保存時の自動再コンパイル**
 `<Project>/Shaders` と(エンジン以外の)有効なプラグインの `Shaders` フォルダを監視し、`.ush` / `.usf` が保存されると、そのフォルダのファイルを include しているロード済みマテリアルを再コンパイルします。
 - **Niagara の Custom Hlsl ノード** (Niagara プラグインが有効な場合)
-  Niagara の Custom Hlsl ノードの Details にも、`Virtual Include File Paths` (例: `/Project/MyFunc.ush`) を使った同じ機能が加わります。
-  **Open Include Files in External Editor**、**Create** (ノードのピンから関数を生成)、**Shader File** 欄 (名前変更)、**Existing Shader File** のプルダウン、**Set Up Node from Include File**。`.ush` を保存すると、それを include している Niagara システムの再コンパイルを要求します。対象は、コードが関数本体のノードで、動的入力 (式) には使えません。
-  Niagara が翻訳するのはノード自身のコードだけなので、`Particles.Velocity` のような Niagara 変数は `.ush` の中には書けません。代わりに、関数の引数を、変数名のドットをアンダースコアに置き換えた名前にすると、ノードの設定時にバインドされます。
-  ```hlsl
-  // Particles_Velocity <-> Particles.Velocity, Engine_DeltaTime <-> Engine.DeltaTime
-  void Swirl(float3 Particles_Position, inout float3 Particles_Velocity, float Engine_DeltaTime, float Strength)
-  {
-      Particles_Velocity += cross(float3(0, 0, 1), Particles_Position) * Strength * Engine_DeltaTime;
-  }
-  ```
-  ノードのコードは `float3 Arg_Particles_Velocity = Particles.Velocity; Swirl(Particles.Position, Arg_Particles_Velocity, Engine.DeltaTime, Strength); Particles.Velocity = Arg_Particles_Velocity;` になり、`Strength` は入力ピンになります。バインドできる名前空間は `Particles`、`Emitter`、`System`、`Engine`、`Module`、`User`、`Transient`、`Local` です (`__` は変数名の中のアンダースコア 1 つを表します)。それ以外の引数はピンになり、`in` は入力、`out` は出力、戻り値は出力 `Result` です。対応する型は `float`、`float2`、`float3`、`float4`、`int`、`bool` です。
+  Niagara の Custom Hlsl ノードの Details にも、同じ機能が加わります: **Open Include Files in External Editor**、**Create**、**Function**、**Shader File** 欄 (名前変更)、**Existing Shader File** のプルダウン、**Set Up Node from Shader File**。対象は、コードが関数本体のノードで、動的入力 (式) には使えません。`.ush` を保存すると、それを使っているノードを更新し、影響を受ける Niagara システムの再コンパイルを要求します。CPU・GPU のどちらのシミュレーションでも動きます。シェーダーファイルには、2 種類あります:
+  - **ノード本体のファイル** (**Create**): ファイルが、ノードの本体を、Niagara の書き方のまま持つので、Niagara の変数 (`Particles.Velocity`、`Engine.DeltaTime`、`Module.X` など) と、データインターフェースのピンを、そのまま使えます。1 行目に `// CustomHLSLTools: Niagara node body` というコメントを書きます。関数の引数がノードのピンになり (`in` は入力、`out` は出力。対応する型は `float`、`float2`、`float3`、`float4`、`int`、`bool`)、本体は、ファイルを保存するたびにノードへコピーされます。本体が Niagara の変数を使う場合は、Parameter Map の入力と出力が追加されます。ファイルから作ったピンは、引数を消すと消えます。データインターフェースのピンなど、手で足したピンは、そのまま残ります。コンパイルエラーは、ファイル名とファイル内の行 (`/Project/MyNode.ush:7`) で表示されます。
+    ```hlsl
+    // CustomHLSLTools: Niagara node body
+    void Swirl(float Strength, out float Speed)
+    {
+        Particles.Velocity += cross(float3(0, 0, 1), Particles.Position) * Strength * Engine.DeltaTime;
+        Speed = length(Particles.Velocity);
+    }
+    ```
+    `Module.X` は、先に、モジュール側で宣言しておく必要があります (例: Map Get ノード)。Niagara は、Custom Hlsl ノードのコードから、モジュール入力を作りません。
+  - **関数のファイル** (**Function**): ノードが `Virtual Include File Paths` で include して呼ぶ、通常の HLSL 関数です。Niagara が翻訳するのは、ノード自身のコードだけなので、関数の中には、Niagara の変数を書けません。代わりに、引数を、変数名のドットをアンダースコアにした名前にすると、ノードの設定時にバインドされます (`Particles_Velocity` は `Particles.Velocity`、`Engine_DeltaTime` は `Engine.DeltaTime`。`__` は変数名の中のアンダースコア 1 つを表します)。バインドできる名前空間は `Particles`、`Emitter`、`System`、`Engine`、`Module`、`User`、`Transient`、`Local` です。それ以外の引数はピンになり、戻り値は出力 `Result` になります。
+    ```hlsl
+    void Swirl(float3 Particles_Position, inout float3 Particles_Velocity, float Engine_DeltaTime, float Strength)
+    {
+        Particles_Velocity += cross(float3(0, 0, 1), Particles_Position) * Strength * Engine_DeltaTime;
+    }
+    ```
 - **設定** (`Editor Preferences > Plugins > Custom HLSL Tools`)
 外部エディタの起動方法 (Source Code Accessor / OS 関連付け / 任意コマンド)、自動再コンパイルの ON/OFF、待ち時間。
 `Source Code Accessor` を選んだ場合は `Editor Preferences > General > Source Code` で選択したエディタが使われます。VS Code で、プロジェクトの `.code-workspace` が存在しない場合は、空のワークスペース文書が作られないよう、ファイルだけを開きます (カスタムコマンドが設定されていればそれで、なければ OS の関連付けで開きます)。

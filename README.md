@@ -20,17 +20,24 @@ An editor-only plugin for editing the HLSL used by Material **Custom nodes** in 
 - **Auto-recompile on save**
   Watches `<Project>/Shaders` and the `Shaders` folders of enabled non-Engine plugins. When a `.ush` / `.usf` file is saved, loaded materials that include files from that folder are recompiled.
 - **Niagara Custom Hlsl nodes** (when the Niagara plugin is enabled)
-  The Details of a Niagara Custom Hlsl node get the same helpers, using `Virtual Include File Paths` (e.g. `/Project/MyFunc.ush`):
-  **Open Include Files in External Editor**, **Create** (a function built from the node's pins), the **Shader File** name (rename), the **Existing Shader File** drop down and **Set Up Node from Include File**. Saving a `.ush` requests a compile of the Niagara systems that include it. These helpers apply to nodes whose code is a function body, not to dynamic input expressions.
-  Because only the node's own code is translated by Niagara, a Niagara variable such as `Particles.Velocity` cannot be written inside the `.ush`. Instead, name a function argument after the variable, with the dots written as underscores, and the node setup binds it:
-  ```hlsl
-  // Particles_Velocity <-> Particles.Velocity, Engine_DeltaTime <-> Engine.DeltaTime
-  void Swirl(float3 Particles_Position, inout float3 Particles_Velocity, float Engine_DeltaTime, float Strength)
-  {
-      Particles_Velocity += cross(float3(0, 0, 1), Particles_Position) * Strength * Engine_DeltaTime;
-  }
-  ```
-  The node code then becomes `float3 Arg_Particles_Velocity = Particles.Velocity; Swirl(Particles.Position, Arg_Particles_Velocity, Engine.DeltaTime, Strength); Particles.Velocity = Arg_Particles_Velocity;`, and `Strength` becomes an input pin. Bindable namespaces: `Particles`, `Emitter`, `System`, `Engine`, `Module`, `User`, `Transient`, `Local` (`__` stands for an underscore in the variable's name). Other arguments become pins: `in` arguments are inputs, `out` arguments are outputs and a return value is the output `Result`. Supported types: `float`, `float2`, `float3`, `float4`, `int`, `bool`.
+  The Details of a Niagara Custom Hlsl node get the same helpers: **Open Include Files in External Editor**, **Create**, **Function**, the **Shader File** name (rename), the **Existing Shader File** drop down and **Set Up Node from Shader File**. They apply to nodes whose code is a function body, not to dynamic input expressions. Saving a `.ush` updates the nodes that use it and requests a compile of the Niagara systems that are affected. This works for CPU and GPU simulations. There are two kinds of shader files:
+  - **Node body files** (**Create**): the file holds the body of the node, written the way Niagara reads it, so Niagara variables (`Particles.Velocity`, `Engine.DeltaTime`, `Module.X`, ...) and data interface pins can be used as they are. The first line is the comment `// CustomHLSLTools: Niagara node body`. The arguments of the function are the pins of the node (`in` arguments are inputs, `out` arguments are outputs; supported types: `float`, `float2`, `float3`, `float4`, `int`, `bool`) and its body is copied into the node whenever the file is saved. A Parameter Map input and output are added if the body uses a Niagara variable. Pins that were created from the file are removed when the argument is removed; pins you added by hand, such as data interface pins, are left alone. Compile errors are reported with the file name and the line in the file (`/Project/MyNode.ush:7`).
+    ```hlsl
+    // CustomHLSLTools: Niagara node body
+    void Swirl(float Strength, out float Speed)
+    {
+        Particles.Velocity += cross(float3(0, 0, 1), Particles.Position) * Strength * Engine.DeltaTime;
+        Speed = length(Particles.Velocity);
+    }
+    ```
+    `Module.X` variables have to be declared in the module first (for example with a Map Get node); Niagara does not create module inputs from the code of a Custom Hlsl node.
+  - **Function files** (**Function**): a plain HLSL function that the node includes through `Virtual Include File Paths` and calls. Niagara only translates the code of the node itself, so a Niagara variable cannot be written inside the function. Instead, name an argument after the variable, with the dots written as underscores, and the node setup binds it (`Particles_Velocity` is `Particles.Velocity`, `Engine_DeltaTime` is `Engine.DeltaTime`; `__` stands for an underscore in the variable's name). Bindable namespaces: `Particles`, `Emitter`, `System`, `Engine`, `Module`, `User`, `Transient`, `Local`. Other arguments become pins, and a return value becomes the output `Result`.
+    ```hlsl
+    void Swirl(float3 Particles_Position, inout float3 Particles_Velocity, float Engine_DeltaTime, float Strength)
+    {
+        Particles_Velocity += cross(float3(0, 0, 1), Particles_Position) * Strength * Engine_DeltaTime;
+    }
+    ```
 - **Settings** (`Editor Preferences > Plugins > Custom HLSL Tools`)
   How to launch the external editor (Source Code Accessor / OS file association / custom command), auto-recompile ON/OFF, and the delay before recompiling.
   If you choose `Source Code Accessor`, the editor selected in `Editor Preferences > General > Source Code` is used. With VS Code, if the project's `.code-workspace` file does not exist, only the file is opened (with the custom command if one is set, otherwise with the OS file association), so that VS Code does not create an empty workspace document.
