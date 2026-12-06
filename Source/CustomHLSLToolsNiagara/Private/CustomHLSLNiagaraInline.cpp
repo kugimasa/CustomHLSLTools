@@ -1,7 +1,8 @@
-#include "CustomHLSLNiagaraNodeBody.h"
+#include "CustomHLSLNiagaraInline.h"
 
 #include "CustomHLSLNiagaraNode.h"
 #include "CustomHLSLNiagaraPins.h"
+#include "CustomHLSLNiagaraSource.h"
 #include "CustomHLSLShaderParser.h"
 #include "CustomHLSLShaderUtils.h"
 #include "EdGraph/EdGraph.h"
@@ -14,173 +15,26 @@
 
 namespace
 {
-	const TCHAR* const SourceMarker = TEXT("// CustomHLSLTools: Niagara node body");
 	const TCHAR* const SyncedPrefix = TEXT("// CustomHLSLTools: synced from ");
 	const TCHAR* const SyncedSuffix = TEXT(" (do not edit)");
 	const TCHAR* const PinsPrefix = TEXT("// CustomHLSLTools: pins ");
 
-	/** The namespaces of Niagara variables. A body that uses one needs the Parameter Map pins. */
-	const TCHAR* const NiagaraNamespaces[] =
-	{
-		TEXT("Particles"), TEXT("Emitter"), TEXT("System"), TEXT("Engine"), TEXT("Module"), TEXT("User"), TEXT("Transient"), TEXT("Local"),
-	};
-
-	bool IsIdentifierChar(TCHAR Char)
-	{
-		return FChar::IsAlnum(Char) || Char == TEXT('_');
-	}
-
-	/** Replaces comments and string literals with spaces, keeping the line breaks, so that the code can be searched without being fooled by them. */
-	FString BlankCommentsAndStrings(const FString& Source)
-	{
-		FString Result = Source;
-		const int32 Length = Source.Len();
-		for (int32 Index = 0; Index < Length; ++Index)
-		{
-			const TCHAR Char = Source[Index];
-			const TCHAR Next = Index + 1 < Length ? Source[Index + 1] : TEXT('\0');
-			if (Char == TEXT('/') && Next == TEXT('/'))
-			{
-				for (; Index < Length && Source[Index] != TEXT('\n'); ++Index)
-				{
-					Result[Index] = TEXT(' ');
-				}
-			}
-			else if (Char == TEXT('/') && Next == TEXT('*'))
-			{
-				for (; Index < Length && !(Source[Index] == TEXT('*') && Index + 1 < Length && Source[Index + 1] == TEXT('/')); ++Index)
-				{
-					if (Source[Index] != TEXT('\n'))
-					{
-						Result[Index] = TEXT(' ');
-					}
-				}
-				if (Index < Length)
-				{
-					Result[Index] = TEXT(' ');
-					if (Index + 1 < Length)
-					{
-						Result[Index + 1] = TEXT(' ');
-					}
-					++Index;
-				}
-			}
-			else if (Char == TEXT('"'))
-			{
-				Result[Index] = TEXT(' ');
-				for (++Index; Index < Length && Source[Index] != TEXT('"') && Source[Index] != TEXT('\n'); ++Index)
-				{
-					if (Source[Index] == TEXT('\\') && Index + 1 < Length)
-					{
-						Result[Index++] = TEXT(' ');
-					}
-					Result[Index] = TEXT(' ');
-				}
-				if (Index < Length && Source[Index] == TEXT('"'))
-				{
-					Result[Index] = TEXT(' ');
-				}
-			}
-		}
-		return Result;
-	}
-
 	/** Finds the body of the function, without the braces. OutBraceLine is the 1-based line of the opening brace. */
 	bool FindFunctionBody(const FString& Source, const FString& FunctionName, FString& OutBody, int32& OutBraceLine, FText& OutError)
 	{
-		const FString Code = BlankCommentsAndStrings(Source);
-		const int32 Length = Code.Len();
-
-		int32 Search = 0;
-		int32 Open = INDEX_NONE;
-		while (Open == INDEX_NONE)
+		CustomHLSLNiagara::FFunctionSpan Span;
+		if (!CustomHLSLNiagara::FindFunctionSpan(Source, FunctionName, Span, OutError))
 		{
-			const int32 NamePos = Code.Find(FunctionName, ESearchCase::CaseSensitive, ESearchDir::FromStart, Search);
-			if (NamePos == INDEX_NONE)
-			{
-				break;
-			}
-			Search = NamePos + 1;
-
-			const int32 NameEnd = NamePos + FunctionName.Len();
-			if ((NamePos > 0 && IsIdentifierChar(Code[NamePos - 1])) || (NameEnd < Length && IsIdentifierChar(Code[NameEnd])))
-			{
-				continue;
-			}
-
-			// The name must be followed by an argument list and then by the body, not by a semicolon.
-			int32 Cursor = NameEnd;
-			while (Cursor < Length && FChar::IsWhitespace(Code[Cursor]))
-			{
-				++Cursor;
-			}
-			if (Cursor >= Length || Code[Cursor] != TEXT('('))
-			{
-				continue;
-			}
-			int32 Depth = 0;
-			for (; Cursor < Length; ++Cursor)
-			{
-				Depth += Code[Cursor] == TEXT('(') ? 1 : Code[Cursor] == TEXT(')') ? -1 : 0;
-				if (Depth == 0)
-				{
-					break;
-				}
-			}
-			for (++Cursor; Cursor < Length && FChar::IsWhitespace(Code[Cursor]); ++Cursor)
-			{
-			}
-			if (Cursor < Length && Code[Cursor] == TEXT('{'))
-			{
-				Open = Cursor;
-			}
-		}
-
-		int32 Close = INDEX_NONE;
-		int32 Depth = 0;
-		for (int32 Index = Open; Open != INDEX_NONE && Index < Length; ++Index)
-		{
-			Depth += Code[Index] == TEXT('{') ? 1 : Code[Index] == TEXT('}') ? -1 : 0;
-			if (Depth == 0)
-			{
-				Close = Index;
-				break;
-			}
-		}
-		if (Open == INDEX_NONE || Close == INDEX_NONE)
-		{
-			OutError = FText::Format(LOCTEXT("NoBody", "Could not find the body of the function '{0}' in the file."), FText::FromString(FunctionName));
 			return false;
 		}
 
-		OutBody = Source.Mid(Open + 1, Close - Open - 1).Replace(TEXT("\r\n"), TEXT("\n"));
+		OutBody = Source.Mid(Span.Open + 1, Span.Close - Span.Open - 1).Replace(TEXT("\r\n"), TEXT("\n"));
 		OutBraceLine = 1;
-		for (int32 Index = 0; Index < Open; ++Index)
+		for (int32 Index = 0; Index < Span.Open; ++Index)
 		{
 			OutBraceLine += Source[Index] == TEXT('\n') ? 1 : 0;
 		}
 		return true;
-	}
-
-	/** True if the code names a variable in one of the Niagara namespaces, such as Particles.Velocity. */
-	bool UsesNiagaraVariable(const FString& Body)
-	{
-		const FString Code = BlankCommentsAndStrings(Body);
-		for (const TCHAR* Namespace : NiagaraNamespaces)
-		{
-			const FString Prefix = FString(Namespace) + TEXT(".");
-			int32 Search = 0;
-			for (int32 Found = Code.Find(Prefix, ESearchCase::CaseSensitive, ESearchDir::FromStart, Search); Found != INDEX_NONE;
-				Found = Code.Find(Prefix, ESearchCase::CaseSensitive, ESearchDir::FromStart, Search))
-			{
-				if (Found == 0 || !IsIdentifierChar(Code[Found - 1]))
-				{
-					return true;
-				}
-				Search = Found + 1;
-			}
-		}
-		return false;
 	}
 
 	FString PinKey(const FName& Name, EEdGraphPinDirection Direction)
@@ -242,9 +96,9 @@ namespace
 namespace CustomHLSLNiagara
 {
 
-bool IsNodeBodySource(const FString& Source)
+bool IsInlineSource(const FString& Source)
 {
-	return Source.Contains(SourceMarker, ESearchCase::CaseSensitive);
+	return Source.Contains(InlineMarker, ESearchCase::CaseSensitive) || Source.Contains(LegacyInlineMarker, ESearchCase::CaseSensitive);
 }
 
 FString GetSyncedSourcePath(const UObject* Node)
@@ -267,7 +121,7 @@ FString GetSyncedSourcePath(const UObject* Node)
 	return Line.Mid(PrefixLength, Line.Len() - PrefixLength - FCString::Strlen(SyncedSuffix));
 }
 
-bool CreateNodeBodyFile(UObject* Node, const FString& RelativeName, FText& OutError)
+bool CreateInlineFile(UObject* Node, const FString& RelativeName, FText& OutError)
 {
 	UNiagaraNodeFunctionCall* FunctionNode = Cast<UNiagaraNodeFunctionCall>(Node);
 	if (!FunctionNode || !Cast<UNiagaraNodeCustomHlsl>(Node) || Cast<UNiagaraNodeCustomHlsl>(Node)->ScriptUsage == ENiagaraScriptUsage::DynamicInput)
@@ -300,19 +154,18 @@ bool CreateNodeBodyFile(UObject* Node, const FString& RelativeName, FText& OutEr
 		}
 	}
 
-	const FString Source = FString::Printf(
-		TEXT("%s\n// The body is copied into the Custom Hlsl node whenever this file is saved. The arguments are the node's pins.\n// Niagara variables (Particles.Velocity, Engine.DeltaTime, ...) and data interface pins can be used as they are in the node.\nvoid %s(%s)\n{\n%s}\n"),
-		SourceMarker, *CustomHLSLTools::ToHlslIdentifier(FPaths::GetBaseFilename(Name)), *FString::Join(Parameters, TEXT(", ")), *Body);
+	const FString Source = FString::Printf(TEXT("%s\n%svoid %s(%s)\n{\n%s}\n"),
+		InlineMarker, InlineHelp, *CustomHLSLTools::ToHlslIdentifier(FPaths::GetBaseFilename(Name)), *FString::Join(Parameters, TEXT(", ")), *Body);
 
 	FString VirtualPath;
 	if (!CustomHLSLTools::CreateProjectShaderFile(Name, Source, VirtualPath, OutError))
 	{
 		return false;
 	}
-	return SyncNodeBody(Node, VirtualPath, OutError);
+	return SyncInline(Node, VirtualPath, OutError);
 }
 
-bool SyncNodeBody(UObject* Node, const FString& VirtualPath, FText& OutError)
+bool SyncInline(UObject* Node, const FString& VirtualPath, FText& OutError)
 {
 	UNiagaraNodeFunctionCall* FunctionNode = Cast<UNiagaraNodeFunctionCall>(Node);
 	const UNiagaraNodeCustomHlsl* CustomHlsl = Cast<UNiagaraNodeCustomHlsl>(Node);
@@ -335,9 +188,9 @@ bool SyncNodeBody(UObject* Node, const FString& VirtualPath, FText& OutError)
 		OutError = FText::Format(LOCTEXT("ReadFailed", "Failed to read file: {0}"), FText::FromString(File));
 		return false;
 	}
-	if (!IsNodeBodySource(Source))
+	if (!IsInlineSource(Source))
 	{
-		OutError = FText::Format(LOCTEXT("NotBodyFile", "The file does not contain the comment '{0}'."), FText::FromString(SourceMarker));
+		OutError = FText::Format(LOCTEXT("NotBodyFile", "The file does not contain the comment '{0}'."), FText::FromString(InlineMarker));
 		return false;
 	}
 

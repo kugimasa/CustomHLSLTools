@@ -1,7 +1,8 @@
 #include "CustomHLSLNiagaraCustomization.h"
 
+#include "CustomHLSLNiagaraConvert.h"
 #include "CustomHLSLNiagaraNode.h"
-#include "CustomHLSLNiagaraNodeBody.h"
+#include "CustomHLSLNiagaraInline.h"
 #include "CustomHLSLNiagaraSetup.h"
 #include "CustomHLSLShaderUtils.h"
 #include "CustomHLSLToolsStyle.h"
@@ -9,6 +10,7 @@
 #include "DetailLayoutBuilder.h"
 #include "DetailWidgetRow.h"
 #include "IPropertyUtilities.h"
+#include "Misc/MessageDialog.h"
 #include "ScopedTransaction.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
@@ -81,7 +83,7 @@ namespace
 		}
 	}
 
-	FReply CreateShaderFile(const TWeakObjectPtr<UObject>& Node, const FString& RelativeName, bool bNodeBody, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
+	FReply CreateShaderFile(const TWeakObjectPtr<UObject>& Node, const FString& RelativeName, bool bInline, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
 	{
 		if (!Node.IsValid())
 		{
@@ -90,7 +92,7 @@ namespace
 
 		FText Error;
 		FScopedTransaction Transaction(LOCTEXT("CreateShaderTransaction", "Create Shader File and Set Up Custom Hlsl Node"));
-		if (bNodeBody ? CustomHLSLNiagara::CreateNodeBodyFile(Node.Get(), RelativeName, Error) : CustomHLSLNiagara::CreateShaderFile(Node.Get(), RelativeName, Error))
+		if (bInline ? CustomHLSLNiagara::CreateInlineFile(Node.Get(), RelativeName, Error) : CustomHLSLNiagara::CreateShaderFile(Node.Get(), RelativeName, Error))
 		{
 			CustomHLSLTools::ShowNotification(LOCTEXT("ShaderCreated", "Created the shader file and set up the Custom Hlsl node."), true);
 			Refresh(PropertyUtilities);
@@ -120,6 +122,39 @@ namespace
 
 		// Refresh in both cases so that a rejected name goes back to the current one.
 		Refresh(PropertyUtilities);
+	}
+
+	FReply ConvertShaderFile(const TWeakObjectPtr<UObject>& Node, const FString& VirtualPath, bool bToInline, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
+	{
+		if (!Node.IsValid())
+		{
+			return FReply::Handled();
+		}
+
+		const FText Question = bToInline
+			? LOCTEXT("ConvertToInlineQuestion", "Rewrite {0} as an inline file?\n\nThe function becomes the body of the node: arguments named after Niagara variables (Particles_Velocity) turn into the variables (Particles.Velocity) and a return value becomes the out argument Result. The file is rewritten.")
+			: LOCTEXT("ConvertToFunctionQuestion", "Rewrite {0} as a function file?\n\nThe Niagara variables that the body uses become arguments named after them (Particles.Velocity becomes Particles_Velocity). The file is rewritten.");
+		if (FMessageDialog::Open(EAppMsgType::YesNo, FText::Format(Question, FText::FromString(VirtualPath))) != EAppReturnType::Yes)
+		{
+			return FReply::Handled();
+		}
+
+		FText Error;
+		FScopedTransaction Transaction(LOCTEXT("ConvertShaderTransaction", "Convert Shader File"));
+		const bool bConverted = bToInline
+			? CustomHLSLNiagara::ConvertToInline(Node.Get(), VirtualPath, Error)
+			: CustomHLSLNiagara::ConvertToFunction(Node.Get(), VirtualPath, Error);
+		if (bConverted)
+		{
+			CustomHLSLTools::ShowNotification(FText::Format(LOCTEXT("ShaderConverted", "Converted {0}."), FText::FromString(VirtualPath)), true);
+		}
+		else
+		{
+			Transaction.Cancel();
+			CustomHLSLTools::ShowNotification(Error, false);
+		}
+		Refresh(PropertyUtilities);
+		return FReply::Handled();
 	}
 
 	FReply SetUpFromIncludeFile(const TWeakObjectPtr<UObject>& Node, const FString& VirtualPath, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
@@ -276,7 +311,7 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 				SNew(STextBlock)
 				.Font(IDetailLayoutBuilder::GetDetailFont())
 				.Text(LOCTEXT("CreateShaderLabel", "New Shader File"))
-				.ToolTipText(LOCTEXT("CreateShaderLabelTooltip", "Creates <Project>/Shaders/<Name>.ush from this node's pins. Create writes the body of the node, which is copied into the node whenever the file is saved. Function writes a plain HLSL function that the node includes and calls. Sub folders such as Sub/MyFunc are allowed."))
+				.ToolTipText(LOCTEXT("CreateShaderLabelTooltip", "Creates <Project>/Shaders/<Name>.ush from this node's pins. Create Inline writes the body of the node, which is copied into the node whenever the file is saved. Create Function writes a plain HLSL function that the node includes and calls. Sub folders such as Sub/MyFunc are allowed."))
 			]
 			.ValueContent()
 			.MinDesiredWidth(250.0f)
@@ -299,7 +334,7 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 				.Padding(4.0f, 0.0f, 0.0f, 0.0f)
 				[
 					SNew(SButton)
-					.Text(LOCTEXT("CreateShaderButton", "Create"))
+					.Text(LOCTEXT("CreateShaderButton", "Create Inline"))
 					.ToolTipText(LOCTEXT("CreateShaderButtonTooltip", "Creates a shader file with an empty body, with the node's pins as arguments, and copies the body into this node whenever the file is saved. Niagara variables and data interface pins can be used in the body as they are. Existing files are never overwritten."))
 					.OnClicked_Lambda([Node, NewShaderName, PropertyUtilities]()
 					{
@@ -311,7 +346,7 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 				.Padding(4.0f, 0.0f, 0.0f, 0.0f)
 				[
 					SNew(SButton)
-					.Text(LOCTEXT("CreateFunctionButton", "Function"))
+					.Text(LOCTEXT("CreateFunctionButton", "Create Function"))
 					.ToolTipText(LOCTEXT("CreateFunctionButtonTooltip", "Creates a shader file with a plain HLSL function built from this node's pins, and sets up this node to include and call it. Niagara variables cannot be used inside the function; name arguments after them (Particles_Velocity) to bind them. Existing files are never overwritten."))
 					.OnClicked_Lambda([Node, NewShaderName, PropertyUtilities]()
 					{
@@ -351,6 +386,46 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 			})
 		];
 
+		const bool bIsInline = CustomHLSLNiagara::GetShaderFileType(Node.Get(), VirtualPath) == CustomHLSLNiagara::EShaderFileType::Inline;
+		Category.AddCustomRow(LOCTEXT("ShaderTypeRow", "Shader File Type"))
+		.NameContent()
+		[
+			SNew(STextBlock)
+			.Font(IDetailLayoutBuilder::GetDetailFont())
+			.Text(LOCTEXT("ShaderTypeLabel", "Type"))
+			.ToolTipText(LOCTEXT("ShaderTypeLabelTooltip", "An inline file holds the body of the node, which is copied into it whenever the file is saved. A function file holds a plain HLSL function that the node includes and calls."))
+		]
+		.ValueContent()
+		.MinDesiredWidth(250.0f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Font(IDetailLayoutBuilder::GetDetailFont())
+				.Text(bIsInline ? LOCTEXT("TypeInline", "Inline") : LOCTEXT("TypeFunction", "Function"))
+				.ToolTipText(bIsInline
+					? LOCTEXT("TypeInlineTooltip", "The body of this file is copied into the node whenever the file is saved. Niagara variables and data interface pins can be used in it as they are.")
+					: LOCTEXT("TypeFunctionTooltip", "This file is a plain HLSL function that the node includes and calls. Name arguments after Niagara variables (Particles_Velocity) to bind them."))
+			]
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.Text(bIsInline ? LOCTEXT("ConvertToFunction", "Convert to Function") : LOCTEXT("ConvertToInline", "Convert to Inline"))
+				.ToolTipText(bIsInline
+					? LOCTEXT("ConvertToFunctionTooltip", "Rewrites the file as a plain HLSL function that the node includes. The Niagara variables the body uses become arguments named after them.")
+					: LOCTEXT("ConvertToInlineTooltip", "Rewrites the file as an inline file that is copied into the node. Arguments named after Niagara variables turn into the variables."))
+				.OnClicked_Lambda([Node, VirtualPath, bIsInline, PropertyUtilities]()
+				{
+					return ConvertShaderFile(Node, VirtualPath, !bIsInline, PropertyUtilities);
+				})
+			]
+		];
+
 		AddExistingShaderRow(Category, Node, VirtualPath, PropertyUtilities);
 
 		Category.AddCustomRow(LOCTEXT("SetupFromFileRow", "Set Up From Include File"))
@@ -359,7 +434,7 @@ void FCustomHLSLNiagaraCustomization::CustomizeDetails(IDetailLayoutBuilder& Det
 			SNew(SButton)
 			.HAlign(HAlign_Center)
 			.Text(LOCTEXT("SetupFromFile", "Set Up Node from Shader File"))
-			.ToolTipText(LOCTEXT("SetupFromFileTooltip", "Reads the shader file of this node again. A node body file is copied into the node, and its arguments become pins. For a function file, the pins and the code come from the signature: arguments named after a Niagara variable (Particles_Velocity, Engine_DeltaTime, ...) are bound to it, the others become pins."))
+			.ToolTipText(LOCTEXT("SetupFromFileTooltip", "Reads the shader file of this node again. An inline file is copied into the node, and its arguments become pins. For a function file, the pins and the code come from the signature: arguments named after a Niagara variable (Particles_Velocity, Engine_DeltaTime, ...) are bound to it, the others become pins."))
 			.OnClicked_Lambda([Node, VirtualPath, PropertyUtilities]()
 			{
 				return SetUpFromIncludeFile(Node, VirtualPath, PropertyUtilities);

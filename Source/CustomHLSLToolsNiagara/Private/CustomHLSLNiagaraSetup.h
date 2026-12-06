@@ -31,7 +31,7 @@ namespace CustomHLSLNiagara
 	 * Module_Strength, ...), are bound to that variable: the code passes it in, and writes it back for out and inout arguments.
 	 * Any other argument becomes a pin: in arguments are inputs and out arguments are outputs. A return value becomes the
 	 * output pin Result. The node gets a Parameter Map input and output if it binds any variable.
-	 * A node body file (see SyncNodeBody) is synced into the node instead of being included.
+	 * An inline file (see SyncInline) is synced into the node instead of being included.
 	 * Returns false and fills OutError, without changing the node, if the signature cannot be represented.
 	 */
 	bool SetUpFromShaderFile(UObject* Node, const FString& VirtualPath, const FString& ReplacedVirtualPath, FText& OutError);

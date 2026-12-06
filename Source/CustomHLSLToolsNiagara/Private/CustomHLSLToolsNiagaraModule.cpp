@@ -1,6 +1,6 @@
 #include "CustomHLSLNiagaraCustomization.h"
 #include "CustomHLSLNiagaraNode.h"
-#include "CustomHLSLNiagaraNodeBody.h"
+#include "CustomHLSLNiagaraInline.h"
 #include "CustomHLSLShaderUtils.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
@@ -37,7 +37,7 @@ public:
 private:
 	/**
 	 * Niagara does not watch the shader files its Custom Hlsl nodes use, so saving one does nothing until the next Compile.
-	 * The shader file cache was already flushed by the caller. Nodes that were synced from a saved node body file get the new
+	 * The shader file cache was already flushed by the caller. Nodes that were synced from a saved inline file get the new
 	 * body, and then the systems that are affected are asked to compile.
 	 */
 	void OnShaderFilesChanged(const TArray<FString>& ChangedRoots, const TArray<FString>& ChangedFiles)
@@ -110,7 +110,7 @@ private:
 	}
 
 	/**
-	 * Copies the body of a changed node body file into every node that was synced from it. The Scratch Pad editor's copy of a
+	 * Copies the body of a changed inline file into every node that was synced from it. The Scratch Pad editor's copy of a
 	 * script is synced as well, so that applying the Scratch Pad later does not bring the old body back, but only the nodes in a
 	 * system or an asset decide which systems are compiled.
 	 */
@@ -148,7 +148,7 @@ private:
 			}
 
 			FText Error;
-			if (!CustomHLSLNiagara::SyncNodeBody(Node, VirtualPath, Error))
+			if (!CustomHLSLNiagara::SyncInline(Node, VirtualPath, Error))
 			{
 				// A node and its Scratch Pad copy fail the same way, so each message is shown once.
 				const FString Message = FString::Printf(TEXT("%s: %s"), *VirtualPath, *Error.ToString());

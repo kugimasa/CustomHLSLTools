@@ -1,7 +1,8 @@
 #include "CustomHLSLNiagaraSetup.h"
 
 #include "CustomHLSLNiagaraNode.h"
-#include "CustomHLSLNiagaraNodeBody.h"
+#include "CustomHLSLNiagaraInline.h"
+#include "CustomHLSLNiagaraSource.h"
 #include "CustomHLSLNiagaraPins.h"
 #include "CustomHLSLShaderParser.h"
 #include "CustomHLSLShaderUtils.h"
@@ -44,40 +45,6 @@ namespace
 		return FString::Printf(TEXT("%s(%s);"), *FunctionName, *FString::Join(Names, TEXT(", ")));
 	}
 
-	/** The Niagara namespaces whose variables can be bound by naming an argument after them. */
-	const TCHAR* const BindableNamespaces[] =
-	{
-		TEXT("Particles"), TEXT("Emitter"), TEXT("System"), TEXT("Engine"), TEXT("Module"), TEXT("User"), TEXT("Transient"), TEXT("Local"),
-	};
-
-	/** Maps "Particles_Velocity" to "Particles.Velocity". A double underscore stands for one underscore of the variable's name. */
-	bool TryGetBoundVariable(const FString& ParameterName, FString& OutVariable)
-	{
-		int32 Separator = INDEX_NONE;
-		if (!ParameterName.FindChar(TEXT('_'), Separator) || Separator == ParameterName.Len() - 1)
-		{
-			return false;
-		}
-
-		const FString Namespace = ParameterName.Left(Separator);
-		bool bIsNamespace = false;
-		for (const TCHAR* Candidate : BindableNamespaces)
-		{
-			bIsNamespace |= Namespace == Candidate;
-		}
-		if (!bIsNamespace)
-		{
-			return false;
-		}
-
-		FString Name = ParameterName.Mid(Separator + 1);
-		Name.ReplaceInline(TEXT("__"), TEXT("\x01"), ESearchCase::CaseSensitive);
-		Name.ReplaceInline(TEXT("_"), TEXT("."), ESearchCase::CaseSensitive);
-		Name.ReplaceInline(TEXT("\x01"), TEXT("_"), ESearchCase::CaseSensitive);
-		OutVariable = Namespace + TEXT(".") + Name;
-		return true;
-	}
-
 	/** What the node has to look like to call a function: its pins, whether it needs the Parameter Map, and its code. */
 	struct FSetupPlan
 	{
@@ -100,7 +67,7 @@ namespace
 			UsedNames.Add(Parameter.Name);
 
 			FString Variable;
-			if (TryGetBoundVariable(Parameter.Name, Variable))
+			if (CustomHLSLNiagara::TryGetBoundVariable(Parameter.Name, Variable))
 			{
 				OutPlan.bNeedsMap = true;
 				if (Parameter.Qualifier == EShaderParameterQualifier::In)
@@ -224,10 +191,10 @@ bool RenameShaderFile(UObject* Node, const FString& VirtualPath, const FString& 
 		return true;
 	}
 
-	// The code of a node synced from a node body file is a copy of the file, so it is copied again from the renamed file.
+	// The code of a node synced from an inline file is a copy of the file, so it is copied again from the renamed file.
 	if (GetSyncedSourcePath(Node) == VirtualPath)
 	{
-		return SyncNodeBody(Node, NewVirtualPath, OutError);
+		return SyncInline(Node, NewVirtualPath, OutError);
 	}
 
 	TArray<FString> Paths = GetVirtualIncludePaths(Node);
@@ -270,9 +237,9 @@ bool SetUpFromShaderFile(UObject* Node, const FString& VirtualPath, const FStrin
 		return false;
 	}
 
-	if (IsNodeBodySource(Source))
+	if (IsInlineSource(Source))
 	{
-		if (!SyncNodeBody(Node, VirtualPath, OutError))
+		if (!SyncInline(Node, VirtualPath, OutError))
 		{
 			return false;
 		}

@@ -104,7 +104,7 @@ bool TryGetHlslType(const FNiagaraTypeDefinition& Type, FString& OutType)
 {
 	if (Type == FNiagaraTypeDefinition::GetFloatDef()) { OutType = TEXT("float"); return true; }
 	if (Type == FNiagaraTypeDefinition::GetVec2Def()) { OutType = TEXT("float2"); return true; }
-	if (Type == FNiagaraTypeDefinition::GetVec3Def()) { OutType = TEXT("float3"); return true; }
+	if (Type == FNiagaraTypeDefinition::GetVec3Def() || Type == FNiagaraTypeDefinition::GetPositionDef()) { OutType = TEXT("float3"); return true; }
 	if (Type == FNiagaraTypeDefinition::GetVec4Def() || Type == FNiagaraTypeDefinition::GetColorDef() || Type == FNiagaraTypeDefinition::GetQuatDef()) { OutType = TEXT("float4"); return true; }
 	if (Type == FNiagaraTypeDefinition::GetIntDef()) { OutType = TEXT("int"); return true; }
 	if (Type == FNiagaraTypeDefinition::GetBoolDef()) { OutType = TEXT("bool"); return true; }
