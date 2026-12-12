@@ -1,5 +1,6 @@
 #include "CustomHLSLNiagaraNode.h"
 
+#include "NiagaraNodeCustomHlsl.h"
 #include "UObject/UnrealType.h"
 
 namespace
@@ -84,6 +85,31 @@ bool SetCustomHlsl(UObject* Node, const FString& Hlsl)
 	Property->SetPropertyValue_InContainer(Node, Hlsl);
 	FPropertyChangedEvent Event(const_cast<FStrProperty*>(Property));
 	Node->PostEditChangeProperty(Event);
+	return true;
+}
+
+FString GetNodeName(const UObject* Node)
+{
+	const UNiagaraNodeCustomHlsl* CustomHlsl = Cast<UNiagaraNodeCustomHlsl>(Node);
+	return CustomHlsl ? CustomHlsl->GetFunctionName() : FString();
+}
+
+bool SetNodeName(UObject* Node, const FString& Name)
+{
+	UNiagaraNodeCustomHlsl* CustomHlsl = Cast<UNiagaraNodeCustomHlsl>(Node);
+	if (!CustomHlsl)
+	{
+		return false;
+	}
+	if (CustomHlsl->GetFunctionName() != Name)
+	{
+		CustomHlsl->Modify();
+		CustomHlsl->OnRenameNode(Name);
+		if (UEdGraph* Graph = CustomHlsl->GetGraph())
+		{
+			Graph->NotifyGraphChanged();
+		}
+	}
 	return true;
 }
 

@@ -32,7 +32,7 @@ namespace
 			}
 		}
 
-		return FString::Printf(TEXT("#pragma once\n\nvoid %s(%s)\n{\n%s}\n"), *FunctionName, *FString::Join(Parameters, TEXT(", ")), *Body);
+		return FString::Printf(TEXT("%s\n#pragma once\n\nvoid %s(%s)\n{\n%s}\n"), CustomHLSLTools::NiagaraFunctionMarker, *FunctionName, *FString::Join(Parameters, TEXT(", ")), *Body);
 	}
 
 	FString BuildCall(const FString& FunctionName, const TArray<FPinArgument>& Arguments)
@@ -133,6 +133,18 @@ namespace
 
 }
 
+namespace
+{
+	/** Follows a rename of the function, unless the node was given a title of its own. */
+	void RenameNodeFrom(UObject* Node, const FString& OldFunction, const FString& NewFunction)
+	{
+		if (CustomHLSLNiagara::GetNodeName(Node) == OldFunction)
+		{
+			CustomHLSLNiagara::SetNodeName(Node, NewFunction);
+		}
+	}
+}
+
 namespace CustomHLSLNiagara
 {
 
@@ -174,6 +186,7 @@ bool CreateShaderFile(UObject* Node, const FString& RelativeName, FText& OutErro
 	Paths.AddUnique(VirtualPath);
 	SetVirtualIncludePaths(Node, Paths);
 	SetCustomHlsl(Node, BuildCall(FunctionName, Arguments));
+	SetNodeName(Node, FunctionName);
 	return true;
 }
 
@@ -194,7 +207,12 @@ bool RenameShaderFile(UObject* Node, const FString& VirtualPath, const FString& 
 	// The code of a node synced from an inline file is a copy of the file, so it is copied again from the renamed file.
 	if (GetSyncedSourcePath(Node) == VirtualPath)
 	{
-		return SyncInline(Node, NewVirtualPath, OutError);
+		if (!SyncInline(Node, NewVirtualPath, OutError))
+		{
+			return false;
+		}
+		RenameNodeFrom(Node, OldFunction, NewFunction);
+		return true;
 	}
 
 	TArray<FString> Paths = GetVirtualIncludePaths(Node);
@@ -210,6 +228,7 @@ bool RenameShaderFile(UObject* Node, const FString& VirtualPath, const FString& 
 	if (OldFunction != NewFunction)
 	{
 		SetCustomHlsl(Node, CustomHLSLTools::ReplaceHlslIdentifier(GetCustomHlsl(Node), OldFunction, NewFunction));
+		RenameNodeFrom(Node, OldFunction, NewFunction);
 	}
 	return true;
 }
@@ -239,10 +258,12 @@ bool SetUpFromShaderFile(UObject* Node, const FString& VirtualPath, const FStrin
 
 	if (IsInlineSource(Source))
 	{
-		if (!SyncInline(Node, VirtualPath, OutError))
+		CustomHLSLTools::FParsedShaderFunction InlineFunction;
+		if (!SyncInline(Node, VirtualPath, OutError) || !CustomHLSLTools::ParseShaderFunction(Source, FPaths::GetBaseFilename(File), InlineFunction, OutError))
 		{
 			return false;
 		}
+		SetNodeName(Node, InlineFunction.Name);
 
 		// The file was a function that the node included before.
 		TArray<FString> Includes = GetVirtualIncludePaths(Node);
@@ -274,6 +295,7 @@ bool SetUpFromShaderFile(UObject* Node, const FString& VirtualPath, const FStrin
 	}
 	SetVirtualIncludePaths(Node, Paths);
 	SetCustomHlsl(Node, Plan.Code);
+	SetNodeName(Node, Function.Name);
 
 	if (UEdGraph* Graph = FunctionNode->GetGraph())
 	{

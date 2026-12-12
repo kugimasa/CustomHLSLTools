@@ -272,7 +272,7 @@ bool ConvertToFunction(UObject* Node, const FString& VirtualPath, FText& OutErro
 	Before.ReplaceInline(InlineHelp, TEXT(""), ESearchCase::CaseSensitive);
 	Before = RemovePragmaOnce(Before).TrimStart();
 
-	const FString NewSource = FString::Printf(TEXT("#pragma once\n\n%svoid %s(%s)\n{%s}%s"), *Before, *Function.Name, *FString::Join(Parameters, TEXT(", ")), *Body, *After);
+	const FString NewSource = FString::Printf(TEXT("%s\n#pragma once\n\n%svoid %s(%s)\n{%s}%s"), CustomHLSLTools::NiagaraFunctionMarker, *Before, *Function.Name, *FString::Join(Parameters, TEXT(", ")), *Body, *After);
 	if (!File.Write(NewSource, OutError))
 	{
 		return false;
@@ -408,6 +408,7 @@ bool ConvertToInline(UObject* Node, const FString& VirtualPath, FText& OutError)
 		Body = CustomHLSLTools::ReplaceHlslIdentifier(Body, Binding.Key, Binding.Value);
 	}
 
+	Before.ReplaceInline(*(FString(CustomHLSLTools::NiagaraFunctionMarker) + TEXT("\n")), TEXT(""), ESearchCase::CaseSensitive);
 	Before = RemovePragmaOnce(Before).TrimStartAndEnd();
 	const FString NewSource = FString::Printf(TEXT("%s\n%s%s%svoid %s(%s)\n{%s}%s"),
 		InlineMarker, InlineHelp, *Before, Before.IsEmpty() ? TEXT("") : TEXT("\n"), *Function.Name, *FString::Join(Parameters, TEXT(", ")), *Body, *After);

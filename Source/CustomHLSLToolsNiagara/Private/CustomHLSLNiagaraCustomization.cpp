@@ -10,6 +10,7 @@
 #include "DetailLayoutBuilder.h"
 #include "DetailWidgetRow.h"
 #include "IPropertyUtilities.h"
+#include "Misc/FileHelper.h"
 #include "Misc/MessageDialog.h"
 #include "ScopedTransaction.h"
 #include "Widgets/Images/SImage.h"
@@ -182,7 +183,7 @@ namespace
 	/** Adds a drop down listing the .ush files in <Project>/Shaders. Does nothing if there are none. */
 	void AddExistingShaderRow(IDetailCategoryBuilder& Category, const TWeakObjectPtr<UObject>& Node, const FString& CurrentVirtualPath, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
 	{
-		const TArray<FString> Names = CustomHLSLTools::FindProjectShaderFiles();
+		const TArray<FString> Names = CustomHLSLTools::FindProjectShaderFiles(CustomHLSLTools::EShaderFileFilter::NiagaraOnly);
 		if (Names.IsEmpty())
 		{
 			return;
@@ -194,10 +195,17 @@ namespace
 			CustomHLSLTools::GetProjectShaderRelativeName(CurrentVirtualPath, CurrentName);
 		}
 
+		// The type of each file, shown next to its name: a file with the inline marker is an inline file, any other is a function.
+		const TSharedRef<TMap<FString, FText>> Labels = MakeShared<TMap<FString, FText>>();
 		const TSharedRef<TArray<TSharedPtr<FString>>> Options = MakeShared<TArray<TSharedPtr<FString>>>();
 		TSharedPtr<FString> Current;
 		for (const FString& Name : Names)
 		{
+			FString Source;
+			const FString File = CustomHLSLTools::GetAbsoluteShaderPath(FString::Printf(TEXT("/Project/%s.ush"), *Name));
+			const bool bInline = !File.IsEmpty() && FFileHelper::LoadFileToString(Source, *File) && CustomHLSLTools::IsNiagaraInlineSource(Source);
+			Labels->Add(Name, FText::Format(LOCTEXT("ExistingShaderOption", "{0}  [{1}]"), FText::FromString(Name), bInline ? LOCTEXT("TypeInline", "Inline") : LOCTEXT("TypeFunction", "Function")));
+
 			Options->Add(MakeShared<FString>(Name));
 			if (Name == CurrentName)
 			{
@@ -219,11 +227,11 @@ namespace
 			SNew(SComboBox<TSharedPtr<FString>>)
 			.OptionsSource(&Options.Get())
 			.InitiallySelectedItem(Current)
-			.OnGenerateWidget_Lambda([Options](TSharedPtr<FString> Item)
+			.OnGenerateWidget_Lambda([Labels](TSharedPtr<FString> Item)
 			{
 				return SNew(STextBlock)
 					.Font(IDetailLayoutBuilder::GetDetailFont())
-					.Text(FText::FromString(*Item));
+					.Text(Labels->FindRef(*Item));
 			})
 			.OnSelectionChanged_Lambda([Options, Node, CurrentVirtualPath, CurrentName, PropertyUtilities](TSharedPtr<FString> Selected, ESelectInfo::Type SelectInfo)
 			{
@@ -249,7 +257,7 @@ namespace
 			[
 				SNew(STextBlock)
 				.Font(IDetailLayoutBuilder::GetDetailFont())
-				.Text(Current.IsValid() ? FText::FromString(*Current) : LOCTEXT("ExistingShaderHint", "Select a shader file..."))
+				.Text(Current.IsValid() ? Labels->FindRef(*Current) : LOCTEXT("ExistingShaderHint", "Select a shader file..."))
 			]
 		];
 	}

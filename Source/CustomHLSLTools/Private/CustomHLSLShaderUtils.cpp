@@ -36,7 +36,17 @@ bool IsShaderFileMissing(const FString& VirtualPath)
 	return !AbsolutePath.IsEmpty() && !FPaths::FileExists(AbsolutePath);
 }
 
-TArray<FString> FindProjectShaderFiles()
+bool IsNiagaraInlineSource(const FString& Source)
+{
+	return Source.Contains(NiagaraInlineMarker, ESearchCase::CaseSensitive) || Source.Contains(LegacyNiagaraInlineMarker, ESearchCase::CaseSensitive);
+}
+
+bool IsNiagaraFunctionSource(const FString& Source)
+{
+	return Source.Contains(NiagaraFunctionMarker, ESearchCase::CaseSensitive);
+}
+
+TArray<FString> FindProjectShaderFiles(EShaderFileFilter Filter)
 {
 	const FString Directory = GetProjectShaderDirectory();
 	TArray<FString> Files;
@@ -45,6 +55,17 @@ TArray<FString> FindProjectShaderFiles()
 	TArray<FString> Names;
 	for (const FString& File : Files)
 	{
+		if (Filter != EShaderFileFilter::All)
+		{
+			FString Source;
+			FFileHelper::LoadFileToString(Source, *File);
+			const bool bNiagara = IsNiagaraInlineSource(Source) || IsNiagaraFunctionSource(Source);
+			if (bNiagara != (Filter == EShaderFileFilter::NiagaraOnly))
+			{
+				continue;
+			}
+		}
+
 		FString Relative = File;
 		if (FPaths::MakePathRelativeTo(Relative, *(Directory + TEXT("/"))))
 		{

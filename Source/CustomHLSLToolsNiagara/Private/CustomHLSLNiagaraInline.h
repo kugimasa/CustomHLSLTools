@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "CustomHLSLShaderUtils.h"
 
 class UObject;
 
@@ -15,10 +16,10 @@ class UObject;
 namespace CustomHLSLNiagara
 {
 	/** The comment that marks a shader file as an inline file. */
-	inline const TCHAR* const InlineMarker = TEXT("// CustomHLSLTools: Niagara inline");
+	inline const TCHAR* const InlineMarker = CustomHLSLTools::NiagaraInlineMarker;
 
 	/** The marker that earlier files were written with. It is still recognized. */
-	inline const TCHAR* const LegacyInlineMarker = TEXT("// CustomHLSLTools: Niagara node body");
+	inline const TCHAR* const LegacyInlineMarker = CustomHLSLTools::LegacyNiagaraInlineMarker;
 
 	/** The comments that a new inline file starts with, after the marker. */
 	inline const TCHAR* const InlineHelp = TEXT("// The body is copied into the Custom Hlsl node whenever this file is saved. The arguments are the node's pins.\n// Niagara variables (Particles.Velocity, Engine.DeltaTime, ...) and data interface pins can be used as they are in the node.\n");

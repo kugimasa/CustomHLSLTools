@@ -196,7 +196,7 @@ namespace
 	/** Adds a drop down listing the .ush files in <Project>/Shaders. Does nothing if there are none. */
 	void AddExistingShaderRow(IDetailCategoryBuilder& Category, const TArray<TWeakObjectPtr<UMaterialExpressionCustom>>& Expressions, const FString& CurrentVirtualPath, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
 	{
-		const TArray<FString> Names = CustomHLSLTools::FindProjectShaderFiles();
+		const TArray<FString> Names = CustomHLSLTools::FindProjectShaderFiles(CustomHLSLTools::EShaderFileFilter::NotNiagara);
 		if (Names.IsEmpty())
 		{
 			return;

@@ -98,7 +98,7 @@ namespace CustomHLSLNiagara
 
 bool IsInlineSource(const FString& Source)
 {
-	return Source.Contains(InlineMarker, ESearchCase::CaseSensitive) || Source.Contains(LegacyInlineMarker, ESearchCase::CaseSensitive);
+	return CustomHLSLTools::IsNiagaraInlineSource(Source);
 }
 
 FString GetSyncedSourcePath(const UObject* Node)
@@ -162,7 +162,12 @@ bool CreateInlineFile(UObject* Node, const FString& RelativeName, FText& OutErro
 	{
 		return false;
 	}
-	return SyncInline(Node, VirtualPath, OutError);
+	if (!SyncInline(Node, VirtualPath, OutError))
+	{
+		return false;
+	}
+	SetNodeName(Node, CustomHLSLTools::ToHlslIdentifier(FPaths::GetBaseFilename(Name)));
+	return true;
 }
 
 bool SyncInline(UObject* Node, const FString& VirtualPath, FText& OutError)

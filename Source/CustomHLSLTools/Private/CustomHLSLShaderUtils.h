@@ -16,8 +16,34 @@ namespace CustomHLSLTools
 	/** True if the virtual path maps to a shader directory but the file is not there (e.g. deleted in the file explorer). */
 	bool IsShaderFileMissing(const FString& VirtualPath);
 
-	/** Returns the relative names (e.g. "Sub/MyFunc") of every .ush file in <Project>/Shaders, sorted. */
-	CUSTOMHLSLTOOLS_API TArray<FString> FindProjectShaderFiles();
+	/** The comment that marks a shader file as the body of a Niagara Custom Hlsl node (see CustomHLSLNiagaraInline.h). */
+	inline const TCHAR* const NiagaraInlineMarker = TEXT("// CustomHLSLTools: Niagara inline");
+
+	/** The marker that earlier files were written with. It is still recognized. */
+	inline const TCHAR* const LegacyNiagaraInlineMarker = TEXT("// CustomHLSLTools: Niagara node body");
+
+	/** True if the source of a shader file is the body of a Niagara Custom Hlsl node. */
+	CUSTOMHLSLTOOLS_API bool IsNiagaraInlineSource(const FString& Source);
+
+	/** The comment that marks a shader file as a function file written for a Niagara Custom Hlsl node. */
+	inline const TCHAR* const NiagaraFunctionMarker = TEXT("// CustomHLSLTools: Niagara function");
+
+	/** True if the source of a shader file is a function file written for a Niagara Custom Hlsl node. */
+	CUSTOMHLSLTOOLS_API bool IsNiagaraFunctionSource(const FString& Source);
+
+	/** Which of the .ush files in <Project>/Shaders a list shows. */
+	enum class EShaderFileFilter : uint8
+	{
+		/** Every file. */
+		All,
+		/** Every file that is not marked as a Niagara file. */
+		NotNiagara,
+		/** Only the files marked as Niagara inline or function files. */
+		NiagaraOnly,
+	};
+
+	/** Returns the relative names (e.g. "Sub/MyFunc") of the .ush files in <Project>/Shaders that pass the filter, sorted. */
+	CUSTOMHLSLTOOLS_API TArray<FString> FindProjectShaderFiles(EShaderFileFilter Filter = EShaderFileFilter::All);
 
 	/** Opens the files using the method chosen in the plugin settings. Returns false if nothing could be opened. */
 	CUSTOMHLSLTOOLS_API bool OpenFilesInExternalEditor(const TArray<FString>& AbsoluteFilePaths);
