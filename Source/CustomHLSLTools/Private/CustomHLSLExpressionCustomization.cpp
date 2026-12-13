@@ -345,7 +345,7 @@ void FCustomHLSLExpressionCustomization::CustomizeDetails(IDetailLayoutBuilder& 
 			SNew(STextBlock)
 			.Font(IDetailLayoutBuilder::GetDetailFont())
 			.Text(LOCTEXT("CreateShaderLabel", "New Shader File"))
-			.ToolTipText(LOCTEXT("CreateShaderLabelTooltip", "Creates <Project>/Shaders/<Name>.ush with a function built from this node's inputs and output type, then sets up Include File Paths and Code to call it. Sub folders such as Sub/MyFunc are allowed."))
+			.ToolTipText(LOCTEXT("CreateShaderLabelTooltip", "Creates <Project>/Shaders/<Name>.ush with a function built from this node's inputs and output type, moving the current Code into it, then sets up Include File Paths and Code to call it. Sub folders such as Sub/MyFunc are allowed."))
 		]
 		.ValueContent()
 		.MinDesiredWidth(250.0f)

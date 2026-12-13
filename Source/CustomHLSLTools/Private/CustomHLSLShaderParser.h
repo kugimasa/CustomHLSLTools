@@ -26,6 +26,9 @@ namespace CustomHLSLTools
 		TArray<FShaderFunctionParameter> Parameters;
 	};
 
+	/** Removes // and block comments, so that code can be searched or matched without them. */
+	FString StripHlslComments(const FString& Source);
+
 	/**
 	 * Reads the signature of a function definition in a shader file. The function named PreferredName is used if there is one,
 	 * otherwise the first one. Returns false and fills OutError if there is none or an argument cannot be read.

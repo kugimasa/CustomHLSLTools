@@ -22,50 +22,50 @@ namespace
 		return true;
 	}
 
-	/** Removes // and block comments so that the signature regex is not confused by them. */
-	FString StripComments(const FString& Source)
-	{
-		FString Result;
-		Result.Reserve(Source.Len());
-		const int32 Length = Source.Len();
-		for (int32 Index = 0; Index < Length; ++Index)
-		{
-			if (Source[Index] == TEXT('/') && Index + 1 < Length && Source[Index + 1] == TEXT('/'))
-			{
-				while (Index < Length && Source[Index] != TEXT('\n'))
-				{
-					++Index;
-				}
-				Result.AppendChar(TEXT('\n'));
-			}
-			else if (Source[Index] == TEXT('/') && Index + 1 < Length && Source[Index + 1] == TEXT('*'))
-			{
-				Index += 2;
-				while (Index + 1 < Length && !(Source[Index] == TEXT('*') && Source[Index + 1] == TEXT('/')))
-				{
-					++Index;
-				}
-				++Index;
-				Result.AppendChar(TEXT(' '));
-			}
-			else
-			{
-				Result.AppendChar(Source[Index]);
-			}
-		}
-		return Result;
-	}
 }
 
 namespace CustomHLSLTools
 {
+
+FString StripHlslComments(const FString& Source)
+{
+	FString Result;
+	Result.Reserve(Source.Len());
+	const int32 Length = Source.Len();
+	for (int32 Index = 0; Index < Length; ++Index)
+	{
+		if (Source[Index] == TEXT('/') && Index + 1 < Length && Source[Index + 1] == TEXT('/'))
+		{
+			while (Index < Length && Source[Index] != TEXT('\n'))
+			{
+				++Index;
+			}
+			Result.AppendChar(TEXT('\n'));
+		}
+		else if (Source[Index] == TEXT('/') && Index + 1 < Length && Source[Index + 1] == TEXT('*'))
+		{
+			Index += 2;
+			while (Index + 1 < Length && !(Source[Index] == TEXT('*') && Source[Index + 1] == TEXT('/')))
+			{
+				++Index;
+			}
+			++Index;
+			Result.AppendChar(TEXT(' '));
+		}
+		else
+		{
+			Result.AppendChar(Source[Index]);
+		}
+	}
+	return Result;
+}
 
 bool ParseShaderFunction(const FString& Source, const FString& PreferredName, FParsedShaderFunction& OutFunction, FText& OutError)
 {
 	static const TSet<FString> Keywords = { TEXT("if"), TEXT("for"), TEXT("while"), TEXT("switch"), TEXT("else"), TEXT("return") };
 	static const TSet<FString> Modifiers = { TEXT("in"), TEXT("out"), TEXT("inout"), TEXT("uniform"), TEXT("const"), TEXT("static"), TEXT("precise"), TEXT("volatile") };
 
-	const FString Stripped = StripComments(Source);
+	const FString Stripped = StripHlslComments(Source);
 	const FRegexPattern Pattern(TEXT("([A-Za-z_]\\w*)\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)\\s*\\{"));
 	FRegexMatcher Matcher(Pattern, Stripped);
 
