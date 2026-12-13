@@ -9,6 +9,7 @@ namespace CustomHLSLTools
 	/**
 	 * Creates <Project>/Shaders/<RelativeName>.ush with a function generated from the node's inputs and output type,
 	 * then sets up the node (Description, Include File Paths, Code) to call it.
+	 * Code that is already in the node becomes the body of the function.
 	 * RelativeName may contain sub folders (e.g. "Sub/MyFunc"); the function is named after the last element.
 	 * Existing files are never overwritten. Returns false and fills OutError on failure.
 	 */
