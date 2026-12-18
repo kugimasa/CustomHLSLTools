@@ -31,6 +31,7 @@ Custom ノードの Details に追加されます。`Include File Paths` に登�
     }
     ```
     `Module.X` は、先に、モジュール側で宣言しておく必要があります (例: Map Get ノード)。Niagara は、Custom Hlsl ノードのコードから、モジュール入力を作りません。
+    データインターフェース: ピンは、手でノードに足して名前を付け、接続します (例: Map Get ノード)。未接続のデータインターフェースのピンは、`Incorrect number of outputs` でコンパイルに失敗します。CPU では、`SampleCurve` などのデータインターフェースの関数の引数を、リテラルにする必要があります (`Curve.SampleCurve(0.5, Value)`)。入力ピンの変数を渡すと、`out/inout parameters must be lvalues` になります。GPU では、どちらも通ります。これらは、このプラグインではなく、Niagara 側の制約です。
   - **関数のファイル** (**Create Function**): ノードが `Virtual Include File Paths` で include して呼ぶ、通常の HLSL 関数です。Niagara が翻訳するのは、ノード自身のコードだけなので、関数の中には、Niagara の変数を書けません。代わりに、引数を、変数名のドットをアンダースコアにした名前にすると、ノードの設定時にバインドされます (`Particles_Velocity` は `Particles.Velocity`、`Engine_DeltaTime` は `Engine.DeltaTime`。`__` は変数名の中のアンダースコア 1 つを表します)。バインドできる名前空間は `Particles`、`Emitter`、`System`、`Engine`、`Module`、`User`、`Transient`、`Local` です。それ以外の引数はピンになり、戻り値は出力 `Result` になります。
     ```hlsl
     void Swirl(float3 Particles_Position, inout float3 Particles_Velocity, float Engine_DeltaTime, float Strength)
