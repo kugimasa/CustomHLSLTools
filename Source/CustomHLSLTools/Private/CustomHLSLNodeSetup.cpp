@@ -3,6 +3,7 @@
 #include "CustomHLSLInputTypes.h"
 #include "CustomHLSLShaderParser.h"
 #include "CustomHLSLShaderUtils.h"
+#include "EdGraph/EdGraphNode.h"
 #include "HAL/FileManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCustom.h"
@@ -347,6 +348,11 @@ bool RenameShaderFile(UMaterialExpressionCustom& Expression, const FString& Virt
 			{
 				Expression.Description = NewFunction;
 			});
+			// The title of the graph node is only drawn again when the node is rebuilt.
+			if (Expression.GraphNode)
+			{
+				Expression.GraphNode->ReconstructNode();
+			}
 		}
 	}
 
