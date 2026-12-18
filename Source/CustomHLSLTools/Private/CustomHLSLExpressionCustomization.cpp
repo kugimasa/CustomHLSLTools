@@ -402,10 +402,12 @@ void FCustomHLSLExpressionCustomization::CustomizeDetails(IDetailLayoutBuilder& 
 			.Font(IDetailLayoutBuilder::GetDetailFont())
 			.Text(FText::FromString(bIsProjectFile ? RelativeName : VirtualPath))
 			.IsReadOnly(!bIsProjectFile || bMissing)
-			.OnTextCommitted_Lambda([Expressions, VirtualPath, RelativeName, PropertyUtilities](const FText& Text, ETextCommit::Type)
+			.OnTextCommitted_Lambda([Expressions, VirtualPath, RelativeName, PropertyUtilities, bRenamed = MakeShared<bool>(false)](const FText& Text, ETextCommit::Type)
 			{
-				if (Text.ToString() != RelativeName)
+				// Enter and the loss of focus both commit the text; the file is renamed only once for this row.
+				if (!*bRenamed && Text.ToString() != RelativeName)
 				{
+					*bRenamed = true;
 					RenameShaderFile(Expressions, VirtualPath, Text.ToString(), PropertyUtilities);
 				}
 			})
