@@ -13,31 +13,28 @@
 - 既存シェーダーファイルの利用
 - パラメータの自動セットアップ
 - 保存時の自動再コンパイル
-- Niagara の Custom HLSL ノードに対応
+- Niagara の Custom HLSL ノード での利用
 
 ## 設定
-`Editor Preferences > Plugins > Custom HLSL Tools` から設定を編集します。
+
+`Editor Preferences > Plugins > Custom HLSL Tools` からプラグイン関連の設定が可能です。
 
 ## 使い方
 
-1. `<Project>/Shaders/MyFunc.ush` を作成し、関数を定義します。
-   ```hlsl
-     float3 MyFunc(float3 A, float B)
-     {
-         return A * B;
-     }
-   ```
-2. エディタを(再)起動します。`/Project` の仮想パスは、起動時に `<Project>/Shaders` が存在する場合のみ登録されます。
-3. Custom ノードの `Include File Paths` に `/Project/MyFunc.ush` を追加し、`Code` に `return MyFunc(A, B);` と書きます。
-4. Details の **Open Include Files in External Editor** を押して編集し、保存します。
+- シェーダー名を決めて「Create」ボタンを押します。
+- 「Open Include Files in External Editor」から外部エディタを開きます。
+-  「Set Up Node from Include File」からシェーダーパラーメータのセットアップが可能です。 
+-  既存のシェーダーを利用したい場合は「Existing Shader File」から選択可能です。
 
 ## インストール
 
 このリポジトリを `<Project>/Plugins/CustomHLSLTools` に配置します。
 
+[リリース](https://github.com/kugimasa/CustomHLSLTools/releases) からWin64版のビルド済みバイナリも取得可能です。
+
 ## 対応バージョン
 
-UE 5.8
+UE 5.8 - 5.9
 
 ## ライセンス
 
