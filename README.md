@@ -20,20 +20,16 @@ Edit the settings from `Editor Preferences > Plugins > Custom HLSL Tools`
 
 ## Usage
 
-1. Create `<Project>/Shaders/MyFunc.ush` and define a function.
-   ```hlsl
-     float3 MyFunc(float3 A, float B)
-     {
-         return A * B;
-     }
-   ```
-2. Restart the editor. The `/Project` virtual path is registered only if `<Project>/Shaders` exists at startup.
-3. Add `/Project/MyFunc.ush` to the Custom node's `Include File Paths`, and write `return MyFunc(A, B);` in `Code`.
-4. Click **Open Include Files in External Editor** in Details, edit the file, and save.
+- Enter a shader name and press the "Create" button.
+- Open the file in an external editor with "Open Include Files in External Editor".
+- Set up the shader parameters with "Set Up Node from Include File".
+- To use an existing shader, select it with "Existing Shader File".
 
 ## Installation
 
 Place this repository at `<Project>/Plugins/CustomHLSLTools`.
+
+Prebuilt Win64 binaries are also available from [Releases](https://github.com/kugimasa/CustomHLSLTools/releases).
 
 ## Supported versions
 
