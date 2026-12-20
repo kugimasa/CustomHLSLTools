@@ -196,7 +196,7 @@ namespace
 	/** Adds a drop down listing the .ush files in <Project>/Shaders. Does nothing if there are none. */
 	void AddExistingShaderRow(IDetailCategoryBuilder& Category, const TArray<TWeakObjectPtr<UMaterialExpressionCustom>>& Expressions, const FString& CurrentVirtualPath, const TWeakPtr<IPropertyUtilities>& PropertyUtilities)
 	{
-		const TArray<FString> Names = CustomHLSLTools::FindProjectShaderFiles();
+		const TArray<FString> Names = CustomHLSLTools::FindProjectShaderFiles(CustomHLSLTools::EShaderFileFilter::NotNiagara);
 		if (Names.IsEmpty())
 		{
 			return;
@@ -345,7 +345,7 @@ void FCustomHLSLExpressionCustomization::CustomizeDetails(IDetailLayoutBuilder& 
 			SNew(STextBlock)
 			.Font(IDetailLayoutBuilder::GetDetailFont())
 			.Text(LOCTEXT("CreateShaderLabel", "New Shader File"))
-			.ToolTipText(LOCTEXT("CreateShaderLabelTooltip", "Creates <Project>/Shaders/<Name>.ush with a function built from this node's inputs and output type, then sets up Include File Paths and Code to call it. Sub folders such as Sub/MyFunc are allowed."))
+			.ToolTipText(LOCTEXT("CreateShaderLabelTooltip", "Creates <Project>/Shaders/<Name>.ush with a function built from this node's inputs and output type, moving the current Code into it, then sets up Include File Paths and Code to call it. Sub folders such as Sub/MyFunc are allowed."))
 		]
 		.ValueContent()
 		.MinDesiredWidth(250.0f)
@@ -402,10 +402,12 @@ void FCustomHLSLExpressionCustomization::CustomizeDetails(IDetailLayoutBuilder& 
 			.Font(IDetailLayoutBuilder::GetDetailFont())
 			.Text(FText::FromString(bIsProjectFile ? RelativeName : VirtualPath))
 			.IsReadOnly(!bIsProjectFile || bMissing)
-			.OnTextCommitted_Lambda([Expressions, VirtualPath, RelativeName, PropertyUtilities](const FText& Text, ETextCommit::Type)
+			.OnTextCommitted_Lambda([Expressions, VirtualPath, RelativeName, PropertyUtilities, bRenamed = MakeShared<bool>(false)](const FText& Text, ETextCommit::Type)
 			{
-				if (Text.ToString() != RelativeName)
+				// Enter and the loss of focus both commit the text; the file is renamed only once for this row.
+				if (!*bRenamed && Text.ToString() != RelativeName)
 				{
+					*bRenamed = true;
 					RenameShaderFile(Expressions, VirtualPath, Text.ToString(), PropertyUtilities);
 				}
 			})

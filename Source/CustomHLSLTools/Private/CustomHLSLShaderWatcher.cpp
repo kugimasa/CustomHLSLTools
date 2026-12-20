@@ -92,6 +92,7 @@ void FCustomHLSLShaderWatcher::Stop()
 	}
 	WatchedRoots.Reset();
 	ChangedRoots.Reset();
+	ChangedFiles.Reset();
 }
 
 void FCustomHLSLShaderWatcher::OnDirectoryChanged(const TArray<FFileChangeData>& Changes, FString Root)
@@ -101,10 +102,18 @@ void FCustomHLSLShaderWatcher::OnDirectoryChanged(const TArray<FFileChangeData>&
 		const FString Extension = FPaths::GetExtension(Change.Filename).ToLower();
 		if (Extension == TEXT("ush") || Extension == TEXT("usf"))
 		{
-			bFileRemoved |= Change.Action == FFileChangeData::FCA_Removed;
+			const bool bRemoved = Change.Action == FFileChangeData::FCA_Removed;
+			bFileRemoved |= bRemoved;
 			ChangedRoots.Add(Root);
 			LastChangeTime = FPlatformTime::Seconds();
-			return;
+
+			// A removed file has no contents to read; the missing file check handles it.
+			if (!bRemoved)
+			{
+				FString File = FPaths::ConvertRelativePathToFull(Change.Filename);
+				FPaths::NormalizeFilename(File);
+				ChangedFiles.Add(File);
+			}
 		}
 	}
 }
@@ -129,9 +138,12 @@ bool FCustomHLSLShaderWatcher::Tick(float DeltaTime)
 	}
 	if (Settings->bAutoRecompileOnSave)
 	{
+		// Flushes the shader file cache first, so the other listeners see the new file contents.
 		RecompileAffectedMaterials();
+		CustomHLSLTools::OnShaderFilesChanged().Broadcast(ChangedRoots.Array(), ChangedFiles.Array());
 	}
 	ChangedRoots.Reset();
+	ChangedFiles.Reset();
 	return true;
 }
 

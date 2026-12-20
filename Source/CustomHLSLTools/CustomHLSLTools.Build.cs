@@ -25,6 +25,7 @@ public class CustomHLSLTools : ModuleRules
 				"Projects",
 				"PropertyEditor",
 				"RenderCore",
+				"RHI",
 				"Slate",
 				"SlateCore",
 				"SourceCodeAccess",

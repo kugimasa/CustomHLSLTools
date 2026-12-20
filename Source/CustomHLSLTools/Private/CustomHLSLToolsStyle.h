@@ -7,9 +7,9 @@ class ISlateStyle;
 namespace CustomHLSLToolsStyle
 {
 	/** Brush name of the plugin icon (Resources/Icon128.png). */
-	extern const FName PluginIconName;
+	extern CUSTOMHLSLTOOLS_API const FName PluginIconName;
 
-	void Register();
-	void Unregister();
-	const ISlateStyle& Get();
+	CUSTOMHLSLTOOLS_API void Register();
+	CUSTOMHLSLTOOLS_API void Unregister();
+	CUSTOMHLSLTOOLS_API const ISlateStyle& Get();
 }
