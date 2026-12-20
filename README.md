@@ -33,7 +33,7 @@ Prebuilt Win64 binaries are also available from [Releases](https://github.com/ku
 
 ## Supported versions
 
-UE 5.8
+UE 5.8, 5.9
 
 ## License
 
