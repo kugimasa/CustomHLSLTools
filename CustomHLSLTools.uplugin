@@ -3,12 +3,12 @@
 	"Version": 3,
 	"VersionName": "1.0.0",
 	"FriendlyName": "Custom HLSL Tools",
-	"Description": "Opens the .ush/.usf files referenced by Material Custom nodes and Niagara Custom Hlsl nodes in an external editor, and recompiles affected materials when those files are saved.",
+	"Description": "Opens the .ush/.usf files referenced by Material Custom nodes and Niagara Custom Hlsl nodes in an external editor, and recompiles affected assets when those files are saved.",
 	"Category": "Editor",
 	"CreatedBy": "kugi",
 	"SupportURL": "https://github.com/kugimasa/CustomHLSLTools",
 	"CanContainContent": false,
-	"IsBetaVersion": true,
+	"IsBetaVersion": false,
 	"Installed": false,
 	"Modules": [
 		{
